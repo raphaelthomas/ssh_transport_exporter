@@ -143,6 +143,10 @@ var (
 		ssh.CertAlgoECDSA384v01,
 		ssh.CertAlgoECDSA521v01,
 		ssh.CertAlgoED25519v01,
+		ssh.CertAlgoMLDSA44v01Go,
+		ssh.CertAlgoMLDSA65v01Go,
+		ssh.CertAlgoMLDSA87v01Go,
+		ssh.CertAlgoMLDSA44Ed25519,
 		ssh.KeyAlgoECDSA256,
 		ssh.KeyAlgoECDSA384,
 		ssh.KeyAlgoECDSA521,
@@ -150,12 +154,10 @@ var (
 		ssh.KeyAlgoRSASHA512,
 		ssh.KeyAlgoRSA,
 		ssh.KeyAlgoED25519,
-		ssh.CertAlgoMLDSA44v01Go,
-		ssh.CertAlgoMLDSA65v01Go,
-		ssh.CertAlgoMLDSA87v01Go,
 		ssh.KeyAlgoMLDSA44,
 		ssh.KeyAlgoMLDSA65,
 		ssh.KeyAlgoMLDSA87,
+		ssh.KeyAlgoMLDSA44Ed25519,
 	}
 
 	// x/crypto checks no CA signature algorithm, so any it verifies passes.
