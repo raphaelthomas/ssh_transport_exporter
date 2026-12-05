@@ -343,7 +343,7 @@ func main() {
 	mux.HandleFunc("GET /{$}", landingPageHandler)
 	addLifecycleHandlers(mux, rl)
 	mux.Handle("/metrics", promhttp.Handler())
-	mux.HandleFunc("/probe", probehttp.Handler(probehttp.Options{
+	mux.HandleFunc("GET /probe", probehttp.Handler(probehttp.Options{
 		Logger:        logger,
 		Timeout:       cfg.ProbeTimeout,
 		TimeoutOffset: probeTimeoutOffset,
