@@ -13,7 +13,7 @@ key verification observable. This can, for example, help to identify path
 MTU or TCP MSS issues, which are difficult to detect with the `blackbox_exporter`,
 without requiring any SSH credentials.
 
-By default, the probe behaves like an OpenSSH 10.3 to 10.6 client, limited to
+By default, the probe behaves like an OpenSSH 10.6 client, limited to
 the algorithms `golang.org/x/crypto` implements. [Client
 profiles](#client-profiles) make it behave like another client.
 

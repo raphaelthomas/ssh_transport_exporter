@@ -773,11 +773,11 @@ func TestOrderHostKeyAlgorithms(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	certs := defaultProfile.HostKeyAlgorithms[:6]
+	certs := defaultProfile.HostKeyAlgorithms[:7]
 	rsaFirst := []string{
 		ssh.CertAlgoRSASHA512v01, ssh.CertAlgoRSASHA256v01, ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256,
-		ssh.CertAlgoED25519v01, ssh.CertAlgoECDSA256v01, ssh.CertAlgoECDSA384v01, ssh.CertAlgoECDSA521v01,
-		ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384, ssh.KeyAlgoECDSA521,
+		ssh.CertAlgoED25519v01, ssh.CertAlgoECDSA256v01, ssh.CertAlgoECDSA384v01, ssh.CertAlgoECDSA521v01, ssh.CertAlgoMLDSA44Ed25519,
+		ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384, ssh.KeyAlgoECDSA521, ssh.KeyAlgoMLDSA44Ed25519,
 	}
 	tests := []struct {
 		name       string
@@ -791,12 +791,12 @@ func TestOrderHostKeyAlgorithms(t *testing.T) {
 		{"plain rsa", nil, []string{knownHostsLine(host, rsaKey)}, rsaFirst},
 		{"plain ecdsa nistp384", nil, []string{knownHostsLine(host, ecdsa384.PublicKey())}, []string{
 			ssh.CertAlgoECDSA384v01, ssh.KeyAlgoECDSA384,
-			ssh.CertAlgoED25519v01, ssh.CertAlgoECDSA256v01, ssh.CertAlgoECDSA521v01, ssh.CertAlgoRSASHA512v01, ssh.CertAlgoRSASHA256v01,
-			ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA521, ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256,
+			ssh.CertAlgoED25519v01, ssh.CertAlgoECDSA256v01, ssh.CertAlgoECDSA521v01, ssh.CertAlgoRSASHA512v01, ssh.CertAlgoRSASHA256v01, ssh.CertAlgoMLDSA44Ed25519,
+			ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA521, ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256, ssh.KeyAlgoMLDSA44Ed25519,
 		}},
 		{"@cert-authority line only", nil, []string{knownHostsLine("@cert-authority "+host, ca)}, defaultProfile.HostKeyAlgorithms},
 		{"@cert-authority line and plain rsa", nil, []string{knownHostsLine("@cert-authority "+host, ca), knownHostsLine(host, rsaKey)}, append(slices.Clone(certs),
-			ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256, ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384, ssh.KeyAlgoECDSA521)},
+			ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256, ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384, ssh.KeyAlgoECDSA521, ssh.KeyAlgoMLDSA44Ed25519)},
 		{"plain ed25519 revoked, plain rsa", nil, []string{knownHostsLine(host, ed), knownHostsLine("@revoked *", ed), knownHostsLine(host, rsaKey)}, rsaFirst},
 		{"first plain ed25519 revoked, a later one not, plain rsa", nil, []string{
 			knownHostsLine(host, ed), knownHostsLine(host, edOther), knownHostsLine("@revoked *", ed), knownHostsLine(host, rsaKey),

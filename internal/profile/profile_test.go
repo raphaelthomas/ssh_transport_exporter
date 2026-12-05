@@ -23,10 +23,15 @@ var (
 
 	goldenMACs = []string{"hmac-sha2-256-etm@openssh.com", "hmac-sha2-512-etm@openssh.com", "hmac-sha2-256", "hmac-sha2-512", "hmac-sha1"}
 
-	goldenHostKeys = []string{
+	goldenHostKeysA = []string{
 		"ssh-ed25519-cert-v01@openssh.com", "ecdsa-sha2-nistp256-cert-v01@openssh.com", "ecdsa-sha2-nistp384-cert-v01@openssh.com", "ecdsa-sha2-nistp521-cert-v01@openssh.com",
 		"rsa-sha2-512-cert-v01@openssh.com", "rsa-sha2-256-cert-v01@openssh.com",
 		"ssh-ed25519", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521", "rsa-sha2-512", "rsa-sha2-256",
+	}
+	goldenHostKeysB = []string{
+		"ssh-ed25519-cert-v01@openssh.com", "ecdsa-sha2-nistp256-cert-v01@openssh.com", "ecdsa-sha2-nistp384-cert-v01@openssh.com", "ecdsa-sha2-nistp521-cert-v01@openssh.com",
+		"rsa-sha2-512-cert-v01@openssh.com", "rsa-sha2-256-cert-v01@openssh.com", "ssh-mldsa44-ed25519-cert",
+		"ssh-ed25519", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521", "rsa-sha2-512", "rsa-sha2-256", "ssh-mldsa44-ed25519",
 	}
 
 	goldenCA = []string{"ssh-ed25519", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521", "sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com", "rsa-sha2-512", "rsa-sha2-256"}
@@ -49,10 +54,11 @@ func TestProfiles(t *testing.T) {
 		kex, ciphers, macs, hostKeys, ca             []string
 		order, fallback, wildcards, require, caLines bool
 	}{
-		{"openssh-10.3", goldenKexB, goldenCiphersB, goldenMACs, goldenHostKeys, goldenCA, true, true, true, true, false},
-		{"openssh-10.0", goldenKexB, goldenCiphersB, goldenMACs, goldenHostKeys, goldenCA, true, true, false, false, false},
-		{"openssh-9.9", goldenKexB, goldenCiphersA, goldenMACs, goldenHostKeys, goldenCA, true, true, false, false, false},
-		{"openssh-8.8", goldenKexA, goldenCiphersA, goldenMACs, goldenHostKeys, goldenCA, true, true, false, false, false},
+		{"openssh-10.6", goldenKexB, goldenCiphersB, goldenMACs, goldenHostKeysB, goldenCA, true, true, true, true, false},
+		{"openssh-10.3", goldenKexB, goldenCiphersB, goldenMACs, goldenHostKeysA, goldenCA, true, true, true, true, false},
+		{"openssh-10.0", goldenKexB, goldenCiphersB, goldenMACs, goldenHostKeysA, goldenCA, true, true, false, false, false},
+		{"openssh-9.9", goldenKexB, goldenCiphersA, goldenMACs, goldenHostKeysA, goldenCA, true, true, false, false, false},
+		{"openssh-8.8", goldenKexA, goldenCiphersA, goldenMACs, goldenHostKeysA, goldenCA, true, true, false, false, false},
 		{"x-crypto", goldenXCryptoKex, goldenXCryptoCiphers, goldenXCryptoMACs, goldenXCryptoHostKeys, slices.Concat(ssh.SupportedAlgorithms().PublicKeyAuths, ssh.InsecureAlgorithms().PublicKeyAuths), false, false, false, true, true},
 	}
 	if len(tests) != len(profiles) {
@@ -89,11 +95,11 @@ func TestProfiles(t *testing.T) {
 
 func TestProfileAliases(t *testing.T) {
 	for alias, want := range map[string]string{
-		"openssh":      "openssh-10.3",
+		"openssh":      "openssh-10.6",
 		"openssh-8.9":  "openssh-8.8",
 		"openssh-9.8":  "openssh-8.8",
 		"openssh-10.2": "openssh-10.0",
-		"openssh-10.6": "openssh-10.3",
+		"openssh-10.5": "openssh-10.3",
 	} {
 		p, err := Lookup(alias)
 		if err != nil {

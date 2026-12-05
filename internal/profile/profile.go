@@ -39,7 +39,7 @@ type Profile struct {
 // OpenSSH's client defaults (myproposal.h), limited to what x/crypto
 // implements. OpenSSH 8.8 to 10.6 also offer sntrup761x25519-sha512,
 // diffie-hellman-group18-sha512, umac-*, hmac-sha1-etm@openssh.com, sk-* and
-// webauthn-sk-* host keys, ssh-mldsa44-ed25519, and the CA signature algorithm
+// webauthn-sk-* host keys, and the CA signature algorithm
 // webauthn-sk-ecdsa-sha2-nistp256@openssh.com.
 var (
 	opensshKexA = []string{
@@ -78,7 +78,7 @@ var (
 		ssh.HMACSHA1,
 	}
 
-	opensshHostKeyAlgorithms = []string{
+	opensshHostKeyAlgorithmsA = []string{
 		ssh.CertAlgoED25519v01,
 		ssh.CertAlgoECDSA256v01,
 		ssh.CertAlgoECDSA384v01,
@@ -92,6 +92,10 @@ var (
 		ssh.KeyAlgoRSASHA512,
 		ssh.KeyAlgoRSASHA256,
 	}
+	opensshHostKeyAlgorithmsB = slices.Concat(
+		opensshHostKeyAlgorithmsA[:6], []string{ssh.CertAlgoMLDSA44Ed25519},
+		opensshHostKeyAlgorithmsA[6:], []string{ssh.KeyAlgoMLDSA44Ed25519},
+	)
 
 	opensshCASignatureAlgorithms = []string{
 		ssh.KeyAlgoED25519,
@@ -165,11 +169,22 @@ var (
 )
 
 var profiles = map[string]Profile{
+	"openssh-10.6": {
+		Ciphers:               opensshCiphersB,
+		KeyExchanges:          opensshKexB,
+		MACs:                  opensshMACs,
+		HostKeyAlgorithms:     opensshHostKeyAlgorithmsB,
+		OrderByKnownHosts:     true,
+		CASignatureAlgorithms: opensshCASignatureAlgorithms,
+		PlainKeyFallback:      true,
+		WildcardPrincipals:    true,
+		RequirePrincipals:     true,
+	},
 	"openssh-10.3": {
 		Ciphers:               opensshCiphersB,
 		KeyExchanges:          opensshKexB,
 		MACs:                  opensshMACs,
-		HostKeyAlgorithms:     opensshHostKeyAlgorithms,
+		HostKeyAlgorithms:     opensshHostKeyAlgorithmsA,
 		OrderByKnownHosts:     true,
 		CASignatureAlgorithms: opensshCASignatureAlgorithms,
 		PlainKeyFallback:      true,
@@ -180,7 +195,7 @@ var profiles = map[string]Profile{
 		Ciphers:               opensshCiphersB,
 		KeyExchanges:          opensshKexB,
 		MACs:                  opensshMACs,
-		HostKeyAlgorithms:     opensshHostKeyAlgorithms,
+		HostKeyAlgorithms:     opensshHostKeyAlgorithmsA,
 		OrderByKnownHosts:     true,
 		CASignatureAlgorithms: opensshCASignatureAlgorithms,
 		PlainKeyFallback:      true,
@@ -189,7 +204,7 @@ var profiles = map[string]Profile{
 		Ciphers:               opensshCiphersA,
 		KeyExchanges:          opensshKexB,
 		MACs:                  opensshMACs,
-		HostKeyAlgorithms:     opensshHostKeyAlgorithms,
+		HostKeyAlgorithms:     opensshHostKeyAlgorithmsA,
 		OrderByKnownHosts:     true,
 		CASignatureAlgorithms: opensshCASignatureAlgorithms,
 		PlainKeyFallback:      true,
@@ -198,7 +213,7 @@ var profiles = map[string]Profile{
 		Ciphers:               opensshCiphersA,
 		KeyExchanges:          opensshKexA,
 		MACs:                  opensshMACs,
-		HostKeyAlgorithms:     opensshHostKeyAlgorithms,
+		HostKeyAlgorithms:     opensshHostKeyAlgorithmsA,
 		OrderByKnownHosts:     true,
 		CASignatureAlgorithms: opensshCASignatureAlgorithms,
 		PlainKeyFallback:      true,
@@ -216,7 +231,7 @@ var profiles = map[string]Profile{
 
 // aliases maps every OpenSSH version a profile covers to it.
 var aliases = map[string]string{
-	DefaultName:    "openssh-10.3",
+	DefaultName:    "openssh-10.6",
 	"openssh-8.9":  "openssh-8.8",
 	"openssh-9.0":  "openssh-8.8",
 	"openssh-9.1":  "openssh-8.8",
@@ -231,7 +246,6 @@ var aliases = map[string]string{
 	"openssh-10.2": "openssh-10.0",
 	"openssh-10.4": "openssh-10.3",
 	"openssh-10.5": "openssh-10.3",
-	"openssh-10.6": "openssh-10.3",
 }
 
 // Lookup returns the profile called name, after aliases, with its own copies of
