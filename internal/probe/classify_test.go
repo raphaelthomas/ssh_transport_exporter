@@ -808,6 +808,8 @@ func TestOrderHostKeyAlgorithms(t *testing.T) {
 			[]string{ssh.KeyAlgoRSA, ssh.CertAlgoRSAv01, ssh.KeyAlgoED25519}},
 		{"set list with an ML-DSA certificate, @cert-authority line", []string{ssh.KeyAlgoED25519, ssh.CertAlgoMLDSA65v01Go}, []string{knownHostsLine("@cert-authority "+host, ca)},
 			[]string{ssh.CertAlgoMLDSA65v01Go, ssh.KeyAlgoED25519}},
+		{"set list with an ML-DSA-44-Ed25519 certificate, @cert-authority line", []string{ssh.KeyAlgoED25519, ssh.CertAlgoMLDSA44Ed25519}, []string{knownHostsLine("@cert-authority "+host, ca)},
+			[]string{ssh.CertAlgoMLDSA44Ed25519, ssh.KeyAlgoED25519}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -828,7 +830,7 @@ func TestOrderHostKeyAlgorithms(t *testing.T) {
 // accepts but orderHostKeyAlgorithms can't place.
 func TestHostKeyTypes(t *testing.T) {
 	for _, alg := range slices.Concat(ssh.SupportedAlgorithms().HostKeys, ssh.InsecureAlgorithms().HostKeys) {
-		if _, ok := hostKeyTypes[alg]; !ok {
+		if keyType(alg) == "" {
 			t.Errorf("no key type for %s", alg)
 		}
 	}

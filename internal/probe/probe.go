@@ -13,7 +13,6 @@ import (
 	"net"
 	"net/netip"
 	"slices"
-	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -428,9 +427,9 @@ var (
 // errHostCertificateSignatureInvalid marks an SSH host certificate whose CA signature doesn't verify.
 var errHostCertificateSignatureInvalid = errors.New("host certificate CA signature does not verify")
 
-// hostKeyTypes maps each host key algorithm x/crypto accepts to the type of the
-// key it verifies with; a certificate algorithm to that of the key inside it.
-var hostKeyTypes = map[string]string{
+// hostCertKeyTypes maps each host certificate algorithm x/crypto accepts to the
+// type of the key inside the certificate.
+var hostCertKeyTypes = map[string]string{
 	ssh.CertAlgoED25519v01:     ssh.KeyAlgoED25519,
 	ssh.CertAlgoECDSA256v01:    ssh.KeyAlgoECDSA256,
 	ssh.CertAlgoECDSA384v01:    ssh.KeyAlgoECDSA384,
@@ -442,17 +441,31 @@ var hostKeyTypes = map[string]string{
 	ssh.CertAlgoMLDSA65v01Go:   ssh.KeyAlgoMLDSA65,
 	ssh.CertAlgoMLDSA87v01Go:   ssh.KeyAlgoMLDSA87,
 	ssh.CertAlgoMLDSA44Ed25519: ssh.KeyAlgoMLDSA44Ed25519,
-	ssh.KeyAlgoED25519:         ssh.KeyAlgoED25519,
-	ssh.KeyAlgoECDSA256:        ssh.KeyAlgoECDSA256,
-	ssh.KeyAlgoECDSA384:        ssh.KeyAlgoECDSA384,
-	ssh.KeyAlgoECDSA521:        ssh.KeyAlgoECDSA521,
-	ssh.KeyAlgoRSASHA512:       ssh.KeyAlgoRSA,
-	ssh.KeyAlgoRSASHA256:       ssh.KeyAlgoRSA,
-	ssh.KeyAlgoRSA:             ssh.KeyAlgoRSA,
-	ssh.KeyAlgoMLDSA44:         ssh.KeyAlgoMLDSA44,
-	ssh.KeyAlgoMLDSA65:         ssh.KeyAlgoMLDSA65,
-	ssh.KeyAlgoMLDSA87:         ssh.KeyAlgoMLDSA87,
-	ssh.KeyAlgoMLDSA44Ed25519:  ssh.KeyAlgoMLDSA44Ed25519,
+}
+
+// hostKeyTypes maps each plain host key algorithm x/crypto accepts to the type
+// of the key it verifies with.
+var hostKeyTypes = map[string]string{
+	ssh.KeyAlgoED25519:        ssh.KeyAlgoED25519,
+	ssh.KeyAlgoECDSA256:       ssh.KeyAlgoECDSA256,
+	ssh.KeyAlgoECDSA384:       ssh.KeyAlgoECDSA384,
+	ssh.KeyAlgoECDSA521:       ssh.KeyAlgoECDSA521,
+	ssh.KeyAlgoRSASHA512:      ssh.KeyAlgoRSA,
+	ssh.KeyAlgoRSASHA256:      ssh.KeyAlgoRSA,
+	ssh.KeyAlgoRSA:            ssh.KeyAlgoRSA,
+	ssh.KeyAlgoMLDSA44:        ssh.KeyAlgoMLDSA44,
+	ssh.KeyAlgoMLDSA65:        ssh.KeyAlgoMLDSA65,
+	ssh.KeyAlgoMLDSA87:        ssh.KeyAlgoMLDSA87,
+	ssh.KeyAlgoMLDSA44Ed25519: ssh.KeyAlgoMLDSA44Ed25519,
+}
+
+// keyType returns the type of the key a host key algorithm verifies with; for
+// a certificate algorithm, that of the key inside it.
+func keyType(alg string) string {
+	if t, ok := hostCertKeyTypes[alg]; ok {
+		return t
+	}
+	return hostKeyTypes[alg]
 }
 
 // orderHostKeyAlgorithms orders algorithms like OpenSSH's order_hostkeyalgs:
@@ -471,12 +484,13 @@ func orderHostKeyAlgorithms(algorithms []string, lines []knownhosts.Line) []stri
 			listed[l.Key.Type()] = !l.Revoked
 		}
 	}
-	if len(algorithms) == 0 || listed[hostKeyTypes[algorithms[0]]] {
+	if len(algorithms) == 0 || listed[keyType(algorithms[0])] {
 		return algorithms
 	}
 	var first, last []string
 	for _, alg := range algorithms {
-		if (ca && strings.Contains(alg, "-cert-v01@")) || listed[hostKeyTypes[alg]] {
+		_, cert := hostCertKeyTypes[alg]
+		if (ca && cert) || listed[keyType(alg)] {
 			first = append(first, alg)
 		} else {
 			last = append(last, alg)
