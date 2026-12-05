@@ -21,15 +21,6 @@ import (
 	"github.com/raphaelthomas/ssh_transport_exporter/internal/sshtest"
 )
 
-// testProfile returns the default profile, changed by change unless nil.
-func testProfile(change func(*profile.Profile)) *profile.Profile {
-	p := profile.Default()
-	if change != nil {
-		change(&p)
-	}
-	return &p
-}
-
 func TestRunSuccess(t *testing.T) {
 	t.Parallel()
 	srv := sshtest.NewServer(t, sshtest.Options{ServerVersion: "SSH-2.0-TestServer_1.0"})
