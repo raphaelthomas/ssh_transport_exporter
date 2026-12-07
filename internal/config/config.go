@@ -10,8 +10,8 @@ import (
 	"os"
 	"slices"
 
+	"go.yaml.in/yaml/v3"
 	"golang.org/x/crypto/ssh"
-	"gopkg.in/yaml.v3"
 
 	"github.com/raphaelthomas/ssh_transport_exporter/internal/profile"
 )
