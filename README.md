@@ -570,7 +570,9 @@ of `host_key_algorithms`, like an explicit OpenSSH `HostKeyAlgorithms`.
 
 `profile` sets the behaviour keys to a client's values: `openssh-<version>`
 for OpenSSH 8.8 to 10.6, e.g. `openssh-9.6`, or `x-crypto` for a Go program
-using `golang.org/x/crypto`. `openssh` is the default.
+using `golang.org/x/crypto`. `openssh` is the default and is `openssh-10.6`
+now. An upgrade can move it to a newer OpenSSH, while a versioned profile stays
+fixed.
 
 A key set in a module wins over the module's `profile`, which wins over a key
 set at top level, which wins over the top-level `profile`.
