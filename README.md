@@ -341,6 +341,11 @@ ssh_transport_exporter_config_last_reload_successful 1
 # HELP ssh_transport_exporter_config_last_reload_success_timestamp_seconds Unix timestamp of the most recent successful configuration load.
 # TYPE ssh_transport_exporter_config_last_reload_success_timestamp_seconds gauge
 ssh_transport_exporter_config_last_reload_success_timestamp_seconds 1.7712e+09
+
+# HELP ssh_transport_exporter_known_hosts_lines Lines in a known_hosts file at the most recent successful configuration load, by whether they parsed. Blank and comment lines are not counted.
+# TYPE ssh_transport_exporter_known_hosts_lines gauge
+ssh_transport_exporter_known_hosts_lines{file="/etc/ssh/ssh_known_hosts",state="invalid"} 0
+ssh_transport_exporter_known_hosts_lines{file="/etc/ssh/ssh_known_hosts",state="valid"} 412
 ```
 
 `probe_requests_total` counts every request to `/probe` by module and response
@@ -352,6 +357,10 @@ series.
 
 `probes_in_flight` tracks probes currently running and is what to compare
 against `--probe.max-concurrent` when sizing it.
+
+`known_hosts_lines` counts the lines of each `known_hosts` file. Like OpenSSH,
+the exporter skips invalid lines. It also logs a warning for each, with its
+file and line number.
 
 ## Error Phases and Reasons
 
@@ -441,6 +450,10 @@ groups:
         expr: ssh_transport_exporter_config_last_reload_successful{job="ssh_transport_exporter"} == 0
         annotations:
           summary: "{{ $labels.instance }} serves its previous configuration"
+      - alert: SSHTransportExporterKnownHostsInvalidLines
+        expr: ssh_transport_exporter_known_hosts_lines{job="ssh_transport_exporter",state="invalid"} > 0
+        annotations:
+          summary: "{{ $labels.instance }} skips {{ $value }} invalid lines in {{ $labels.file }}"
 ```
 
 - `SSHTransportProbeFailed` fires when a probe fails for 5 minutes. The `up`
@@ -457,6 +470,8 @@ groups:
   the cause.
 - `SSHTransportExporterReloadFailed` fires when a `SIGHUP` reload fails; the
   exporter keeps serving the previously loaded configuration.
+- `SSHTransportExporterKnownHostsInvalidLines` fires when a `known_hosts` file
+  has lines the exporter skips. Its log names them.
 
 ## Configuration
 

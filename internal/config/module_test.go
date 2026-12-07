@@ -1,11 +1,14 @@
 package config
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -133,6 +136,38 @@ modules:
 	}
 	if err := exercise(mod.Options.KnownHosts, newHostKey(t)); err == nil {
 		t.Error("KnownHosts accepted a wrong host key, want error")
+	}
+}
+
+// Modules that share a known_hosts file share one read of it, so they report
+// the same lines, and an invalid line is logged once.
+func TestLoadKnownHostsInvalidLines(t *testing.T) {
+	path := writeKnownHosts(t, knownhosts.Line([]string{"example.com:22"}, newHostKey(t))+"\ngarbage")
+	content := fmt.Sprintf(`
+known_hosts_file: %q
+allowed_targets: ["example.com"]
+modules:
+  a: {}
+  b: {}
+`, path)
+
+	var logs bytes.Buffer
+	modules, err := Load(writeConfig(t, content), false, slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	for _, name := range []string{"a", "b"} {
+		files := modules[name].KnownHostsFiles
+		if len(files) != 1 || files[0].Name != path || files[0].Valid != 1 || len(files[0].Invalid) != 1 {
+			t.Errorf("%s: KnownHostsFiles = %+v, want %s with 1 valid and 1 invalid line", name, files, path)
+		}
+	}
+	if modules["a"].Options.KnownHosts != modules["b"].Options.KnownHosts {
+		t.Error("modules a and b read the shared known_hosts file separately, want one read")
+	}
+	want := fmt.Sprintf(`"msg":"skipping invalid known_hosts line","known_hosts_file":%q,"line":2,`, path)
+	if n := strings.Count(logs.String(), want); n != 1 {
+		t.Errorf("logged %d warnings with %s, want 1; logs:\n%s", n, want, logs.String())
 	}
 }
 

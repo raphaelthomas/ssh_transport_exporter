@@ -254,6 +254,28 @@ func TestInvalidLines(t *testing.T) {
 	}
 }
 
+// TestFiles checks that Files counts each file's valid lines and lists its
+// skipped ones, neither counting blank nor comment lines.
+func TestFiles(t *testing.T) {
+	valid := knownHostsLine("h", newSigner(t).PublicKey())
+	a := writeKnownHosts(t, []string{"# comment", "", valid, "garbage", valid})
+	b := writeKnownHosts(t, []string{valid})
+	db, err := Load(a, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := db.Files()
+	if len(files) != 2 {
+		t.Fatalf("Files = %+v, want 2 files", files)
+	}
+	if f := files[0]; f.Name != a || f.Valid != 2 || len(f.Invalid) != 1 || f.Invalid[0].Line != 4 || f.Invalid[0].Err == nil {
+		t.Errorf("Files()[0] = %+v, want %s with 2 valid lines and line 4 invalid", f, a)
+	}
+	if f := files[1]; f.Name != b || f.Valid != 1 || f.Invalid != nil {
+		t.Errorf("Files()[1] = %+v, want %s with 1 valid line", f, b)
+	}
+}
+
 // TestLines checks that Lines lists, in file order, the lines both
 // implementations list in a KeyError, and marks the @cert-authority and the
 // revoked ones.

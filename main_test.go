@@ -31,6 +31,7 @@ import (
 
 	"github.com/raphaelthomas/ssh_transport_exporter/internal/buildinfo"
 	"github.com/raphaelthomas/ssh_transport_exporter/internal/config"
+	"github.com/raphaelthomas/ssh_transport_exporter/internal/knownhosts"
 )
 
 func writeFile(t *testing.T, path, content string) {
@@ -90,6 +91,30 @@ func TestReloadSwapsLiveModules(t *testing.T) {
 	}
 	if v := testutil.ToFloat64(reloadMetrics.timestamp); v == 0 {
 		t.Error("config_last_reload_success_timestamp_seconds = 0, want the reload time")
+	}
+}
+
+// A known_hosts file that modules share is reported once.
+func TestKnownHostsLinesCollector(t *testing.T) {
+	shared := []knownhosts.File{{Name: "/shared", Valid: 3, Invalid: []knownhosts.InvalidLine{{Line: 2}}}}
+	modules := map[string]config.Module{
+		"a": {KnownHostsFiles: shared},
+		"b": {KnownHostsFiles: shared},
+		"c": {KnownHostsFiles: []knownhosts.File{{Name: "/own", Valid: 1}}},
+	}
+	var live atomic.Pointer[map[string]config.Module]
+	live.Store(&modules)
+
+	want := `
+# HELP ssh_transport_exporter_known_hosts_lines Lines in a known_hosts file at the most recent successful configuration load, by whether they parsed. Blank and comment lines are not counted.
+# TYPE ssh_transport_exporter_known_hosts_lines gauge
+ssh_transport_exporter_known_hosts_lines{file="/own",state="invalid"} 0
+ssh_transport_exporter_known_hosts_lines{file="/own",state="valid"} 1
+ssh_transport_exporter_known_hosts_lines{file="/shared",state="invalid"} 1
+ssh_transport_exporter_known_hosts_lines{file="/shared",state="valid"} 3
+`
+	if err := testutil.CollectAndCompare(knownHostsLinesCollector{live: &live}, strings.NewReader(want)); err != nil {
+		t.Error(err)
 	}
 }
 
