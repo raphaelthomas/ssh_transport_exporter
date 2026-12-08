@@ -1,17 +1,20 @@
 // Package match ports OpenSSH's pattern matching.
 package match
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // Pattern reports whether s matches pattern like OpenSSH's match_pattern: '*'
 // matches any sequence of bytes, '?' any one byte, and all else itself.
 func Pattern(s, pattern string) bool {
+	if !strings.ContainsAny(pattern, "*?") {
+		return s == pattern
+	}
 	// An NFA with a state per pattern byte plus an accepting one, as in
 	// OpenSSH 10.4+, so that matching never backtracks.
 	m := len(pattern)
-	if m == 0 {
-		return s == ""
-	}
 	states, next := make([]bool, m+1), make([]bool, m+1)
 	states[0] = true
 	closeOverStars(states, pattern)
