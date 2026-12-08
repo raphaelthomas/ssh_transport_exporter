@@ -16,6 +16,7 @@ func TestPattern(t *testing.T) {
 		{"h", "*", true},
 		{"", "?", false},
 		{"h", "?", true},
+		{"host", "host", true},
 		{"h", "h*", true},
 		{"host", "h*", true},
 		{"host", "*t", true},
@@ -27,6 +28,7 @@ func TestPattern(t *testing.T) {
 		{"[h]:2222", "*h*", true},
 		{"[h]:2222", "[*]:*", true},
 		{"[h]:2222", "h:2222", false},
+		{"[h]:2222", "h:*", false},
 		{"host", "Host", false},
 		{"a.example.com", "*.example.com", true},
 		{"example.com", "*.example.com", false},
@@ -39,5 +41,12 @@ func TestPattern(t *testing.T) {
 		if got := Pattern(tt.s, tt.pattern); got != tt.want {
 			t.Errorf("Pattern(%q, %q) = %v, want %v", tt.s, tt.pattern, got, tt.want)
 		}
+	}
+}
+
+// A pattern without wildcards, the usual known_hosts host, allocates nothing.
+func TestPatternLiteralAllocs(t *testing.T) {
+	if n := testing.AllocsPerRun(100, func() { Pattern("host.example.com", "host.example.com") }); n != 0 {
+		t.Errorf("Pattern allocates %v times for a literal pattern, want 0", n)
 	}
 }

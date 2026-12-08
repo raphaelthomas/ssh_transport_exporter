@@ -202,37 +202,32 @@ func (l *line) matches(name string) bool {
 // Check verifies key for addr, host:port, at now like x/crypto's knownhosts
 // callback, but only lines that match addr apply, @revoked ones included.
 // CertChecker's IsRevoked gets no host name, so Check builds a CertChecker per
-// call.
+// call, on the lines that match addr.
 func (db *DB) Check(addr string, key ssh.PublicKey, now time.Time) error {
-	name := lookupName(addr)
+	host := slices.Collect(db.matching(lookupName(addr)))
 	checker := ssh.CertChecker{
 		Clock: func() time.Time { return now },
 		IsHostAuthority: func(auth ssh.PublicKey, _ string) bool {
-			for l := range db.matching(name) {
-				if l.marker == markerCert && keyEq(l.known.Key, auth) {
-					return true
-				}
-			}
-			return false
+			return slices.ContainsFunc(host, func(l *line) bool { return l.marker == markerCert && keyEq(l.known.Key, auth) })
 		},
 		IsRevoked: func(cert *ssh.Certificate) bool {
-			return db.revoked(name, cert) != nil || db.revoked(name, cert.SignatureKey) != nil
+			return revoked(host, cert) != nil || revoked(host, cert.SignatureKey) != nil
 		},
 		HostKeyFallback: func(_ string, _ net.Addr, plain ssh.PublicKey) error {
-			return db.checkPlain(name, plain)
+			return checkPlain(host, plain)
 		},
 	}
 	return checker.CheckHostKey(addr, nil, key)
 }
 
-// checkPlain checks a plain host key like x/crypto: every matching line except
+// checkPlain checks a plain host key like x/crypto: every line of host except
 // @revoked ones, @cert-authority included, lists an accepted key.
-func (db *DB) checkPlain(name string, key ssh.PublicKey) error {
-	if l := db.revoked(name, key); l != nil {
+func checkPlain(host []*line, key ssh.PublicKey) error {
+	if l := revoked(host, key); l != nil {
 		return &knownhosts.RevokedError{Revoked: l.known}
 	}
 	keyErr := &knownhosts.KeyError{}
-	for l := range db.matching(name) {
+	for _, l := range host {
 		if l.marker == markerRevoked {
 			continue
 		}
@@ -244,11 +239,11 @@ func (db *DB) checkPlain(name string, key ssh.PublicKey) error {
 	return keyErr
 }
 
-// revoked returns the @revoked line for name that revokes key, or nil. Like
+// revoked returns the @revoked line of host that revokes key, or nil. Like
 // x/crypto, a certificate stands for the key it certifies.
-func (db *DB) revoked(name string, key ssh.PublicKey) *line {
+func revoked(host []*line, key ssh.PublicKey) *line {
 	blob := plainKeyBlob(key)
-	for l := range db.matching(name) {
+	for _, l := range host {
 		if l.marker == markerRevoked && plainKeyBlob(l.known.Key) == blob {
 			return l
 		}
