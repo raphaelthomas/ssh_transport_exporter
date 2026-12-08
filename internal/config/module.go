@@ -11,10 +11,12 @@ import (
 // Module is a ready-to-probe configuration. Its known_hosts is parsed at load,
 // so per-probe requests never touch the filesystem.
 type Module struct {
-	Options        probe.Options
-	AllowedTargets []TargetMatcher
-	AllowedPorts   map[int]struct{}
-	TargetPort     int
+	Options probe.Options
+	// KnownHostsFiles are the files Options.KnownHosts was loaded from.
+	KnownHostsFiles []knownhosts.File
+	AllowedTargets  []TargetMatcher
+	AllowedPorts    map[int]struct{}
+	TargetPort      int
 }
 
 // Load reads and validates the config file and builds ready-to-probe modules,
@@ -29,10 +31,21 @@ func Load(configFilePath string, allowAllTargets bool, logger *slog.Logger) (map
 
 func build(raw *rawConfig, logger *slog.Logger) (map[string]Module, error) {
 	modules := make(map[string]Module, len(raw.Modules))
+	// Modules that share a known_hosts file share one read of it.
+	dbs := make(map[string]*knownhosts.DB)
 	for name, mod := range raw.Modules {
-		knownHosts, err := knownhosts.Load(mod.KnownHostsFile)
-		if err != nil {
-			return nil, fmt.Errorf("module %q: loading known_hosts: %w", name, err)
+		knownHosts, ok := dbs[mod.KnownHostsFile]
+		if !ok {
+			var err error
+			if knownHosts, err = knownhosts.Load(mod.KnownHostsFile); err != nil {
+				return nil, fmt.Errorf("module %q: loading known_hosts: %w", name, err)
+			}
+			for _, f := range knownHosts.Files() {
+				for _, l := range f.Invalid {
+					logger.Warn("skipping invalid known_hosts line", "known_hosts_file", f.Name, "line", l.Line, "error", l.Err)
+				}
+			}
+			dbs[mod.KnownHostsFile] = knownHosts
 		}
 
 		allowedTargets, err := resolveAllowedTargets(mod.AllowedTargets, raw.allowAllTargets)
@@ -53,9 +66,10 @@ func build(raw *rawConfig, logger *slog.Logger) (map[string]Module, error) {
 				StripServerIdentificationComments: mod.StripServerIdentificationComments,
 				Logger:                            logger,
 			},
-			AllowedTargets: allowedTargets,
-			AllowedPorts:   allowedPorts,
-			TargetPort:     mod.TargetPort,
+			KnownHostsFiles: knownHosts.Files(),
+			AllowedTargets:  allowedTargets,
+			AllowedPorts:    allowedPorts,
+			TargetPort:      mod.TargetPort,
 		}
 		logger.Info("loaded module",
 			"module", name,

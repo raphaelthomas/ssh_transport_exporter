@@ -148,6 +148,35 @@ func (m configReloadMetrics) record(err error) {
 	m.timestamp.SetToCurrentTime()
 }
 
+var knownHostsLinesDesc = prometheus.NewDesc(
+	"ssh_transport_exporter_known_hosts_lines",
+	"Lines in a known_hosts file at the most recent successful configuration load, by whether they parsed. Blank and comment lines are not counted.",
+	[]string{"file", "state"}, nil,
+)
+
+// knownHostsLinesCollector reports the known_hosts files of the live config.
+type knownHostsLinesCollector struct {
+	live *atomic.Pointer[map[string]config.Module]
+}
+
+func (c knownHostsLinesCollector) Describe(ch chan<- *prometheus.Desc) {
+	ch <- knownHostsLinesDesc
+}
+
+func (c knownHostsLinesCollector) Collect(ch chan<- prometheus.Metric) {
+	seen := make(map[string]bool)
+	for _, mod := range *c.live.Load() {
+		for _, f := range mod.KnownHostsFiles {
+			if seen[f.Name] {
+				continue
+			}
+			seen[f.Name] = true
+			ch <- prometheus.MustNewConstMetric(knownHostsLinesDesc, prometheus.GaugeValue, float64(f.Valid), f.Name, "valid")
+			ch <- prometheus.MustNewConstMetric(knownHostsLinesDesc, prometheus.GaugeValue, float64(len(f.Invalid)), f.Name, "invalid")
+		}
+	}
+}
+
 // reloader swaps in a freshly loaded config on SIGHUP and POST /-/reload.
 type reloader struct {
 	logger          *slog.Logger
@@ -297,6 +326,7 @@ func main() {
 
 	var live atomic.Pointer[map[string]config.Module]
 	live.Store(&modules)
+	prometheus.MustRegister(knownHostsLinesCollector{live: &live})
 	rl := &reloader{
 		logger:          logger,
 		configFile:      cfg.ConfigFile,

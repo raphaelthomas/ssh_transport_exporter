@@ -41,6 +41,21 @@ type line struct {
 // DB is a parsed set of known_hosts files.
 type DB struct {
 	lines []line
+	files []File
+}
+
+// File is a known_hosts file as Load read it: how many lines were valid, and
+// which it skipped. Blank and comment lines are neither.
+type File struct {
+	Name    string
+	Valid   int
+	Invalid []InvalidLine
+}
+
+// InvalidLine is a known_hosts line Load skipped, and why.
+type InvalidLine struct {
+	Line int
+	Err  error
 }
 
 // Line is a known_hosts line. CertAuthority marks a @cert-authority line,
@@ -55,13 +70,19 @@ type Line struct {
 func Load(files ...string) (*DB, error) {
 	db := &DB{}
 	for _, file := range files {
-		lines, err := read(file)
+		lines, f, err := read(file)
 		if err != nil {
 			return nil, err
 		}
 		db.lines = append(db.lines, lines...)
+		db.files = append(db.files, f)
 	}
 	return db, nil
+}
+
+// Files returns the files Load read, in order.
+func (db *DB) Files() []File {
+	return db.files
 }
 
 // Lines returns the lines that match addr, host:port, @revoked ones aside, in
@@ -91,14 +112,14 @@ func lookupName(addr string) string {
 
 // read parses file, skipping invalid lines like OpenSSH. Like x/crypto, it
 // fails if file has invalid lines and no valid one.
-func read(file string) ([]line, error) {
+func read(file string) ([]line, File, error) {
 	//nolint:gosec // G304: reading the operator-supplied known_hosts path is the point.
 	data, err := os.ReadFile(file)
 	if err != nil {
-		return nil, err
+		return nil, File{}, err
 	}
 	var lines []line
-	var firstErr error
+	f := File{Name: file}
 	for i, raw := range bytes.Split(data, []byte("\n")) {
 		raw = bytes.TrimSpace(raw)
 		if len(raw) == 0 || raw[0] == '#' {
@@ -106,18 +127,18 @@ func read(file string) ([]line, error) {
 		}
 		l, err := parseLine(raw)
 		if err != nil {
-			if firstErr == nil {
-				firstErr = fmt.Errorf("knownhosts: %s: no valid entries, line %d: %w", file, i+1, err)
-			}
+			f.Invalid = append(f.Invalid, InvalidLine{Line: i + 1, Err: err})
 			continue
 		}
 		l.known.Filename, l.known.Line = file, i+1
 		lines = append(lines, l)
 	}
-	if len(lines) == 0 && firstErr != nil {
-		return nil, firstErr
+	if len(lines) == 0 && len(f.Invalid) > 0 {
+		first := f.Invalid[0]
+		return nil, File{}, fmt.Errorf("knownhosts: %s: no valid entries, line %d: %w", file, first.Line, first.Err)
 	}
-	return lines, nil
+	f.Valid = len(lines)
+	return lines, f, nil
 }
 
 func parseLine(raw []byte) (line, error) {
