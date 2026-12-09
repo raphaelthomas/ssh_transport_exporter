@@ -28,7 +28,7 @@ func testProfile(change func(*profile.Profile)) *profile.Profile {
 }
 
 // loadKnownHosts writes lines to a known_hosts file and loads it.
-func loadKnownHosts(t *testing.T, lines []string) *knownhosts.DB {
+func loadKnownHosts(t testing.TB, lines []string) *knownhosts.DB {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "known_hosts")
 	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
@@ -42,7 +42,7 @@ func loadKnownHosts(t *testing.T, lines []string) *knownhosts.DB {
 }
 
 // acceptKey lists key for addr, host:port, as the only known_hosts line.
-func acceptKey(t *testing.T, addr string, key ssh.PublicKey) *knownhosts.DB {
+func acceptKey(t testing.TB, addr string, key ssh.PublicKey) *knownhosts.DB {
 	t.Helper()
 	return loadKnownHosts(t, []string{knownHostsLine(xknownhosts.Normalize(addr), key)})
 }

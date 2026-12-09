@@ -1,4 +1,4 @@
-.PHONY: build release lint golangci-lint-version vet vuln test e2e hooks clean
+.PHONY: build release lint golangci-lint-version vet vuln test bench e2e hooks clean
 
 build:
 	CGO_ENABLED=0 go build -buildmode=pie -o ssh_transport_exporter .
@@ -30,6 +30,12 @@ TESTFLAGS ?= -v
 
 test:
 	go test -race -cover $(TESTFLAGS) ./...
+
+# Profile one package with e.g. BENCHPKG=./internal/probe BENCHFLAGS=-cpuprofile=cpu.out.
+BENCHPKG ?= ./...
+
+bench:
+	go test -run '^$$' -bench . -benchmem $(BENCHFLAGS) $(BENCHPKG)
 
 COMPOSE ?= docker compose
 E2E_COMPOSE = $(COMPOSE) -f tests/e2e/compose.yaml

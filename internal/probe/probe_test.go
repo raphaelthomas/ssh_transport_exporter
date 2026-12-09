@@ -421,7 +421,7 @@ func TestRunHostCertificate(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			srv := sshtest.NewServer(t, sshtest.Options{
-				HostCertificate: func(t *testing.T, hostKey ssh.PublicKey) *ssh.Certificate {
+				HostCertificate: func(hostKey ssh.PublicKey) *ssh.Certificate {
 					t.Helper()
 					cert := &ssh.Certificate{
 						Key:             hostKey,
@@ -482,7 +482,7 @@ func TestRunCASignatureAlgorithms(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			srv := sshtest.NewServer(t, sshtest.Options{
-				HostCertificate: func(t *testing.T, hostKey ssh.PublicKey) *ssh.Certificate {
+				HostCertificate: func(hostKey ssh.PublicKey) *ssh.Certificate {
 					t.Helper()
 					cert := &ssh.Certificate{Key: hostKey, CertType: ssh.HostCert, ValidPrincipals: []string{"127.0.0.1"}, ValidBefore: ssh.CertTimeInfinity}
 					if err := cert.SignCert(rand.Reader, ca); err != nil {
@@ -525,7 +525,7 @@ func TestRunPlainKeyFallback(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			srv := sshtest.NewServer(t, sshtest.Options{
-				HostCertificate: func(t *testing.T, hostKey ssh.PublicKey) *ssh.Certificate {
+				HostCertificate: func(hostKey ssh.PublicKey) *ssh.Certificate {
 					t.Helper()
 					cert := &ssh.Certificate{Key: hostKey, CertType: ssh.HostCert, ValidPrincipals: []string{"127.0.0.1"}, ValidBefore: ssh.CertTimeInfinity}
 					if err := cert.SignCert(rand.Reader, ca); err != nil {
@@ -565,7 +565,7 @@ func TestRunWildcardPrincipals(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			srv := sshtest.NewServer(t, sshtest.Options{
-				HostCertificate: func(t *testing.T, hostKey ssh.PublicKey) *ssh.Certificate {
+				HostCertificate: func(hostKey ssh.PublicKey) *ssh.Certificate {
 					t.Helper()
 					cert := &ssh.Certificate{Key: hostKey, CertType: ssh.HostCert, ValidPrincipals: []string{"127.0.0.*"}, ValidBefore: ssh.CertTimeInfinity}
 					if err := cert.SignCert(rand.Reader, ca); err != nil {
@@ -604,7 +604,7 @@ func TestRunRequirePrincipals(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			srv := sshtest.NewServer(t, sshtest.Options{
-				HostCertificate: func(t *testing.T, hostKey ssh.PublicKey) *ssh.Certificate {
+				HostCertificate: func(hostKey ssh.PublicKey) *ssh.Certificate {
 					t.Helper()
 					cert := &ssh.Certificate{Key: hostKey, CertType: ssh.HostCert, ValidBefore: ssh.CertTimeInfinity}
 					signWithoutPrincipals(t, cert, ca)
