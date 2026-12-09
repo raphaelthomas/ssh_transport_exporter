@@ -1,0 +1,40 @@
+package knownhosts
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	"golang.org/x/crypto/ssh/knownhosts"
+)
+
+// BenchmarkLookup looks a host key up like a probe does, with Lines and Check,
+// in a known_hosts file of 10,000 lines for other hosts and the target's last.
+func BenchmarkLookup(b *testing.B) {
+	key := newSigner(b).PublicKey()
+	for _, tt := range []struct {
+		name string
+		host func(string) string
+	}{
+		{"plain", func(h string) string { return h }},
+		{"hashed", knownhosts.HashHostname},
+	} {
+		b.Run(tt.name, func(b *testing.B) {
+			lines := make([]string, 0, 10_001)
+			for i := range 10_000 {
+				lines = append(lines, knownHostsLine(tt.host(fmt.Sprintf("host%d.example.com", i)), key))
+			}
+			lines = append(lines, knownHostsLine(tt.host("target.example.com"), key))
+			db, err := Load(writeKnownHosts(b, lines))
+			if err != nil {
+				b.Fatal(err)
+			}
+			for b.Loop() {
+				db.Lines("target.example.com:22")
+				if err := db.Check("target.example.com:22", key, time.Now()); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}

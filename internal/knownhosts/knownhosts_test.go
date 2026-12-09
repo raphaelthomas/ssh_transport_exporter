@@ -35,7 +35,7 @@ var implementations = []struct {
 	{"x/crypto", knownhosts.New},
 }
 
-func newSigner(t *testing.T) ssh.Signer {
+func newSigner(t testing.TB) ssh.Signer {
 	t.Helper()
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -54,7 +54,7 @@ func knownHostsLine(prefix string, key ssh.PublicKey) string {
 	return prefix + " " + strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
 }
 
-func writeKnownHosts(t *testing.T, lines []string) string {
+func writeKnownHosts(t testing.TB, lines []string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "known_hosts")
 	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {

@@ -41,14 +41,14 @@ type Options struct {
 	MACs []string
 	// HostCertificate returns a signed certificate for the host key, which the
 	// server then presents instead of the plain key. Nil presents the plain key.
-	HostCertificate func(t *testing.T, hostKey ssh.PublicKey) *ssh.Certificate
+	HostCertificate func(hostKey ssh.PublicKey) *ssh.Certificate
 	// HostKeys are offered besides the ed25519 host key.
 	HostKeys []ssh.Signer
 }
 
 // NewServer starts an SSH server on 127.0.0.1 with an ephemeral port and
 // registers cleanup with t.
-func NewServer(t *testing.T, opts Options) *Server {
+func NewServer(t testing.TB, opts Options) *Server {
 	t.Helper()
 
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
@@ -60,7 +60,7 @@ func NewServer(t *testing.T, opts Options) *Server {
 		t.Fatalf("sshtest: NewSignerFromKey: %v", err)
 	}
 	if opts.HostCertificate != nil {
-		signer, err = ssh.NewCertSigner(opts.HostCertificate(t, signer.PublicKey()), signer)
+		signer, err = ssh.NewCertSigner(opts.HostCertificate(signer.PublicKey()), signer)
 		if err != nil {
 			t.Fatalf("sshtest: NewCertSigner: %v", err)
 		}
@@ -117,7 +117,7 @@ func NewServer(t *testing.T, opts Options) *Server {
 }
 
 // Port returns the server's port as a string.
-func (s *Server) Port(t *testing.T) string {
+func (s *Server) Port(t testing.TB) string {
 	t.Helper()
 	_, port, err := net.SplitHostPort(s.Addr)
 	if err != nil {

@@ -48,7 +48,7 @@ func modulePointer(modules map[string]config.Module) *atomic.Pointer[map[string]
 }
 
 // testModule lists hostKey for host on targetPort; nil lists none.
-func testModule(t *testing.T, host string, targetPort int, allowedPorts []int, hostKey ssh.PublicKey) config.Module {
+func testModule(t testing.TB, host string, targetPort int, allowedPorts []int, hostKey ssh.PublicKey) config.Module {
 	t.Helper()
 	ports := make(map[int]struct{}, len(allowedPorts))
 	for _, p := range allowedPorts {
@@ -109,7 +109,7 @@ func waitForGauge(t *testing.T, g prometheus.Gauge, want float64) {
 // itoa is strconv.Itoa, aliased for readable metric-label assertions.
 func itoa(i int) string { return strconv.Itoa(i) }
 
-func atoiOrFatal(t *testing.T, s string) int {
+func atoiOrFatal(t testing.TB, s string) int {
 	t.Helper()
 	n, err := strconv.Atoi(s)
 	if err != nil {
