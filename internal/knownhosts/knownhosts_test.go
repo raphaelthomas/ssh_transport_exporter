@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -320,15 +321,73 @@ func TestLines(t *testing.T) {
 	}
 }
 
-// A nil DB lists no line and fails every key, so verification fails.
-func TestNilDB(t *testing.T) {
-	var db *DB
-	h := db.Host("h:22")
-	if lines := h.Lines(); lines != nil {
-		t.Errorf("Lines = %v, want none", lines)
+// A nil or zero DB lists no line and fails every key, so verification fails.
+func TestEmptyDB(t *testing.T) {
+	for name, db := range map[string]*DB{"nil": nil, "zero": {}} {
+		h := db.Host("h:22")
+		if lines := h.Lines(); lines != nil {
+			t.Errorf("%s DB: Lines = %v, want none", name, lines)
+		}
+		if err := h.Check(newSigner(t).PublicKey(), time.Now()); err == nil {
+			t.Errorf("%s DB: Check = nil, want an error", name)
+		}
 	}
-	if err := h.Check(newSigner(t).PublicKey(), time.Now()); err == nil {
-		t.Error("Check = nil, want an error")
+}
+
+// Host answers the same from the cache as from the lines, also past
+// maxCachedHosts and while probes look up concurrently.
+func TestHostCache(t *testing.T) {
+	key, other := newSigner(t).PublicKey(), newSigner(t).PublicKey()
+	path := writeKnownHosts(t, []string{
+		knownHostsLine("plain.example.com", key),
+		knownHostsLine(knownhosts.HashHostname("hashed.example.com"), key),
+		knownHostsLine("@revoked plain.example.com", other),
+		knownHostsLine("*.example.com,!skip.example.com", other),
+	})
+	// Lines, then the outcome for key and for other.
+	want := map[string]string{
+		"plain.example.com:22":  "[1 4/revoked] verified revoked",
+		"PLAIN.example.com:22":  "[1 4/revoked] verified revoked",
+		"hashed.example.com:22": "[2 4] verified verified",
+		"skip.example.com:22":   "[] rejected rejected",
+		"none.test:22":          "[] rejected rejected",
+	}
+	describe := func(h Host) string {
+		lines := []string{}
+		for _, l := range h.Lines() {
+			s := fmt.Sprint(l.Line)
+			if l.Revoked {
+				s += "/revoked"
+			}
+			lines = append(lines, s)
+		}
+		return fmt.Sprintf("%v %s %s", lines, outcome(h.Check(key, time.Now())), outcome(h.Check(other, time.Now())))
+	}
+
+	defaultLimit := maxCachedHosts
+	t.Cleanup(func() { maxCachedHosts = defaultLimit })
+	for _, limit := range []int{defaultLimit, 1} {
+		maxCachedHosts = limit
+		db, err := Load(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The first round fills the cache, the second reads it.
+		for round := range 2 {
+			var wg sync.WaitGroup
+			for addr, w := range want {
+				wg.Go(func() {
+					if got := describe(db.Host(addr)); got != w {
+						t.Errorf("limit %d, round %d: %s = %s, want %s", limit, round, addr, got, w)
+					}
+				})
+			}
+			wg.Wait()
+		}
+		// Targets differing only in case share a lookup name.
+		if got, n := len(db.hosts), min(limit, 4); got != n {
+			t.Errorf("limit %d: %d names cached, want %d", limit, got, n)
+		}
 	}
 }
 

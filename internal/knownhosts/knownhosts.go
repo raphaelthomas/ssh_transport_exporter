@@ -11,11 +11,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"iter"
 	"net"
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -42,7 +42,16 @@ type line struct {
 type DB struct {
 	lines []line
 	files []File
+
+	// mu guards hosts, the lines that match each lookup name looked up so far.
+	// A reload builds a new DB, so hosts never goes stale.
+	mu    sync.RWMutex
+	hosts map[string][]*line
 }
+
+// maxCachedHosts bounds a DB's hosts, so made-up targets can't grow it without
+// limit. Past it, a new name evicts an arbitrary one.
+var maxCachedHosts = 1_000_000
 
 // File is a known_hosts file as Load read it: how many lines were valid, and
 // which it skipped. Blank and comment lines are neither.
@@ -102,9 +111,10 @@ type host struct {
 	lines []*line
 }
 
-// Host returns what db lists for addr, host:port, in one pass over its lines.
+// Host returns what db lists for addr, host:port. A target whose lines are
+// cached is looked up without going over db's lines.
 func (db *DB) Host(addr string) Host {
-	return &host{addr: addr, lines: slices.Collect(db.matching(lookupName(addr)))}
+	return &host{addr: addr, lines: db.matching(lookupName(addr))}
 }
 
 func (h *host) Lines() []Line {
@@ -267,18 +277,37 @@ func revoked(lines []*line, key ssh.PublicKey) *line {
 	return nil
 }
 
-// matching yields the lines that apply to name; a nil DB has none.
-func (db *DB) matching(name string) iter.Seq[*line] {
-	return func(yield func(*line) bool) {
-		if db == nil {
-			return
-		}
-		for i := range db.lines {
-			if db.lines[i].matches(name) && !yield(&db.lines[i]) {
-				return
-			}
+// matching returns the lines that apply to name, from hosts if it has them; a
+// nil DB has none.
+func (db *DB) matching(name string) []*line {
+	if db == nil {
+		return nil
+	}
+	db.mu.RLock()
+	lines, ok := db.hosts[name]
+	db.mu.RUnlock()
+	if ok {
+		return lines
+	}
+	for i := range db.lines {
+		if db.lines[i].matches(name) {
+			lines = append(lines, &db.lines[i])
 		}
 	}
+	db.mu.Lock()
+	if db.hosts == nil {
+		db.hosts = make(map[string][]*line)
+	}
+	if _, ok := db.hosts[name]; !ok && len(db.hosts) >= maxCachedHosts {
+		// The runtime starts each map range at a random entry: evict that one.
+		for evict := range db.hosts {
+			delete(db.hosts, evict)
+			break
+		}
+	}
+	db.hosts[name] = lines
+	db.mu.Unlock()
+	return lines
 }
 
 func keyEq(a, b ssh.PublicKey) bool {
