@@ -41,7 +41,7 @@ func writeKnownHosts(t *testing.T, content string) string {
 }
 
 func exercise(kh probe.KnownHosts, key ssh.PublicKey) error {
-	return kh.Check("example.com:22", key, time.Now())
+	return kh.Host("example.com:22").Check(key, time.Now())
 }
 
 func TestLoadStripServerIdentificationComments(t *testing.T) {

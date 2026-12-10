@@ -124,22 +124,22 @@ type Result struct {
 // after the transport layer is ready, but before user authentication.
 var errAbort = errors.New("probe: aborting before auth by design")
 
-// KnownHosts looks up known_hosts lines and checks host keys against them, like
+// KnownHosts looks up what known_hosts lists for a target, like
 // *knownhosts.DB.
 type KnownHosts interface {
-	// Lines returns the lines that match addr, host:port, @revoked ones aside,
-	// with CertAuthority and Revoked set.
-	Lines(addr string) []knownhosts.Line
-	// Check verifies key for addr at now like x/crypto's knownhosts callback.
-	Check(addr string, key ssh.PublicKey, now time.Time) error
+	// Host returns what known_hosts lists for addr, host:port. Run calls it
+	// once per probe.
+	Host(addr string) knownhosts.Host
 }
 
 // noKnownHosts lists no line and rejects every host key.
 type noKnownHosts struct{}
 
-func (noKnownHosts) Lines(string) []knownhosts.Line { return nil }
+func (noKnownHosts) Host(string) knownhosts.Host { return noKnownHosts{} }
 
-func (noKnownHosts) Check(string, ssh.PublicKey, time.Time) error {
+func (noKnownHosts) Lines() []knownhosts.Line { return nil }
+
+func (noKnownHosts) Check(ssh.PublicKey, time.Time) error {
 	return errors.New("no known_hosts configured")
 }
 
@@ -276,7 +276,8 @@ func Run(ctx context.Context, target string, opts Options) (result Result) {
 	}
 
 	// Like OpenSSH, after the connect: known_hosts decides which host key to ask for.
-	lines := knownHosts.Lines(target)
+	host := knownHosts.Host(target)
+	lines := host.Lines()
 	p := &defaultProfile
 	if opts.Profile != nil {
 		p = opts.Profile
@@ -303,7 +304,7 @@ func Run(ctx context.Context, target string, opts Options) (result Result) {
 		HostKeyAlgorithms: hostKeyAlgorithms,
 		HostKeyCallback: func(hostname string, _ net.Addr, key ssh.PublicKey) error {
 			// Like OpenSSH, one instant for every check of this host key.
-			verifiedBy, certErr, err := verifyHostKey(knownHosts, lines, p, hostname, key, time.Now())
+			verifiedBy, certErr, err := verifyHostKey(host, lines, p, hostname, key, time.Now())
 			hk := hostKeyResult{verified: err == nil, verifiedBy: verifiedBy}
 			hk.line, _ = decidingLine(lines, p.CALinesMatchPlainKeys, key, verifiedBy, err)
 			hk.cert, _ = key.(*ssh.Certificate)

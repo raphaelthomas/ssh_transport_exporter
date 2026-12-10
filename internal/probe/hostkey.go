@@ -107,10 +107,10 @@ func orderHostKeyAlgorithms(algorithms []string, lines []knownhosts.Line) []stri
 // returns which listed key verified it and, for the plain key inside a host
 // certificate, why the certificate didn't. An invalid SSH host certificate falls
 // back to the host key inside it, if p.PlainKeyFallback. A bad CA signature, or
-// a @revoked key or CA, fails without fallback. lines are kh's for hostname;
-// every check judges validity at now.
-func verifyHostKey(kh KnownHosts, lines []knownhosts.Line, p *profile.Profile, hostname string, key ssh.PublicKey, now time.Time) (verifiedBy string, certificateErr, err error) {
-	check := func(k ssh.PublicKey) error { return kh.Check(hostname, k, now) }
+// a @revoked key or CA, fails without fallback. kh is what known_hosts lists
+// for hostname, lines are kh's; every check judges validity at now.
+func verifyHostKey(kh knownhosts.Host, lines []knownhosts.Line, p *profile.Profile, hostname string, key ssh.PublicKey, now time.Time) (verifiedBy string, certificateErr, err error) {
+	check := func(k ssh.PublicKey) error { return kh.Check(k, now) }
 
 	listed := func(k ssh.PublicKey, ca bool) bool {
 		_, ok := firstLine(lines, k, func(l knownhosts.Line) bool { return l.CertAuthority == ca })

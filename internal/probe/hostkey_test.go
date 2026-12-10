@@ -10,6 +10,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/raphaelthomas/ssh_transport_exporter/internal/knownhosts"
 	"github.com/raphaelthomas/ssh_transport_exporter/internal/profile"
 )
 
@@ -171,8 +172,8 @@ func TestVerifyHostKey(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			kh := loadKnownHosts(t, tt.knownHosts)
-			lines := kh.Lines(host + ":22")
+			kh := loadKnownHosts(t, tt.knownHosts).Host(host + ":22")
+			lines := kh.Lines()
 			got, certErr, err := verifyHostKey(kh, lines, testProfile(nil), host+":22", tt.key, time.Now())
 			if err != nil {
 				got = classifyHostKeyVerifyError(err)
@@ -221,8 +222,8 @@ func TestVerifyHostKeyCASignatureAlgorithms(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			kh := loadKnownHosts(t, tt.knownHosts)
-			lines := kh.Lines(host + ":22")
+			kh := loadKnownHosts(t, tt.knownHosts).Host(host + ":22")
+			lines := kh.Lines()
 			got, certErr, err := verifyHostKey(kh, lines, testProfile(func(p *profile.Profile) { p.CASignatureAlgorithms = tt.algorithms }), host+":22", tt.key, time.Now())
 			if err != nil {
 				got = classifyHostKeyVerifyError(err)
@@ -278,8 +279,8 @@ func TestVerifyHostKeyNoFallback(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			kh := loadKnownHosts(t, tt.knownHosts)
-			lines := kh.Lines(host + ":22")
+			kh := loadKnownHosts(t, tt.knownHosts).Host(host + ":22")
+			lines := kh.Lines()
 			opts := testProfile(func(p *profile.Profile) { p.PlainKeyFallback = false })
 			got, certErr, err := verifyHostKey(kh, lines, opts, host+":22", tt.key, time.Now())
 			if err != nil {
@@ -322,8 +323,8 @@ func TestVerifyHostKeyExactPrincipals(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			kh := loadKnownHosts(t, tt.knownHosts)
-			lines := kh.Lines(host + ":22")
+			kh := loadKnownHosts(t, tt.knownHosts).Host(host + ":22")
+			lines := kh.Lines()
 			opts := testProfile(func(p *profile.Profile) { p.WildcardPrincipals = false })
 			got, certErr, err := verifyHostKey(kh, lines, opts, host+":22", tt.key, time.Now())
 			if err != nil {
@@ -381,8 +382,8 @@ func TestVerifyHostKeyPrincipalsOptional(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			kh := loadKnownHosts(t, tt.knownHosts)
-			lines := kh.Lines(host + ":22")
+			kh := loadKnownHosts(t, tt.knownHosts).Host(host + ":22")
+			lines := kh.Lines()
 			opts := testProfile(func(p *profile.Profile) { p.RequirePrincipals = false })
 			got, certErr, err := verifyHostKey(kh, lines, opts, host+":22", tt.key, time.Now())
 			if err != nil {
@@ -440,8 +441,8 @@ func TestDecidingLine(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			kh := loadKnownHosts(t, tt.knownHosts)
-			lines := kh.Lines(host + ":22")
+			kh := loadKnownHosts(t, tt.knownHosts).Host(host + ":22")
+			lines := kh.Lines()
 			verifiedBy, _, err := verifyHostKey(kh, lines, testProfile(nil), host+":22", tt.key, time.Now())
 			line, ok := decidingLine(lines, false, tt.key, verifiedBy, err)
 			if line.Line != tt.want || ok != (tt.want != 0) {
@@ -478,8 +479,8 @@ func TestVerifyHostKeyCALinesMatchPlainKeys(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			kh := loadKnownHosts(t, tt.knownHosts)
-			lines := kh.Lines(host + ":22")
+			kh := loadKnownHosts(t, tt.knownHosts).Host(host + ":22")
+			lines := kh.Lines()
 			opts := testProfile(func(p *profile.Profile) { p.CALinesMatchPlainKeys = true })
 			verifiedBy, certErr, err := verifyHostKey(kh, lines, opts, host+":22", tt.key, time.Now())
 			got := verifiedBy
@@ -550,12 +551,12 @@ func TestOrderHostKeyAlgorithms(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			kh := loadKnownHosts(t, tt.knownHosts)
+			kh := loadKnownHosts(t, tt.knownHosts).Host(host + ":22")
 			algorithms := tt.algorithms
 			if algorithms == nil {
 				algorithms = defaultProfile.HostKeyAlgorithms
 			}
-			got := orderHostKeyAlgorithms(algorithms, kh.Lines(host+":22"))
+			got := orderHostKeyAlgorithms(algorithms, kh.Lines())
 			if !slices.Equal(got, tt.want) {
 				t.Errorf("orderHostKeyAlgorithms() = %q, want %q", got, tt.want)
 			}
@@ -601,9 +602,9 @@ func verifyValidity(t *testing.T, principals []string, validAfter, validBefore u
 	} else if err := cert.SignCert(rand.Reader, ca); err != nil {
 		t.Fatal(err)
 	}
-	kh := loadKnownHosts(t, []string{knownHostsLine("@cert-authority "+validityHost, ca.PublicKey())})
+	kh := loadKnownHosts(t, []string{knownHostsLine("@cert-authority "+validityHost, ca.PublicKey())}).Host(validityHost + ":22")
 	opts := testProfile(func(p *profile.Profile) { p.RequirePrincipals = false })
-	got, _, err := verifyHostKey(kh, kh.Lines(validityHost+":22"), opts, validityHost+":22", cert, now)
+	got, _, err := verifyHostKey(kh, kh.Lines(), opts, validityHost+":22", cert, now)
 	if err != nil {
 		got = classifyHostKeyVerifyError(err)
 	}
@@ -685,13 +686,13 @@ func TestXCryptoCheckCertValidBeforePastMaxInt64(t *testing.T) {
 
 // certsPass passes every host certificate, unlike a known_hosts lookup, which
 // passes one only through a matching @cert-authority line.
-type certsPass struct{ KnownHosts }
+type certsPass struct{ knownhosts.Host }
 
-func (c certsPass) Check(addr string, key ssh.PublicKey, now time.Time) error {
+func (c certsPass) Check(key ssh.PublicKey, now time.Time) error {
 	if _, ok := key.(*ssh.Certificate); ok {
 		return nil
 	}
-	return c.KnownHosts.Check(addr, key, now)
+	return c.Host.Check(key, now)
 }
 
 // A CA listed only on a plain line never verifies a host certificate, even if
@@ -703,9 +704,9 @@ func TestVerifyHostKeyRequiresCertAuthorityLine(t *testing.T) {
 	if err := cert.SignCert(rand.Reader, ca); err != nil {
 		t.Fatal(err)
 	}
-	db := loadKnownHosts(t, []string{knownHostsLine(host, ca.PublicKey())})
-	for _, kh := range []KnownHosts{db, certsPass{db}} {
-		got, _, err := verifyHostKey(kh, db.Lines(host+":22"), testProfile(nil), host+":22", cert, time.Now())
+	listed := loadKnownHosts(t, []string{knownHostsLine(host, ca.PublicKey())}).Host(host + ":22")
+	for _, kh := range []knownhosts.Host{listed, certsPass{listed}} {
+		got, _, err := verifyHostKey(kh, listed.Lines(), testProfile(nil), host+":22", cert, time.Now())
 		if err != nil {
 			got = classifyHostKeyVerifyError(err)
 		}
