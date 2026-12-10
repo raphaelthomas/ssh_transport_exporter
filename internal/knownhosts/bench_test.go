@@ -10,7 +10,7 @@ import (
 
 // BenchmarkLookup looks a host key up like a probe does, with Host, Lines and
 // Check, in a known_hosts file of 10,000 lines for other hosts and the
-// target's last.
+// target's last. first is a target's first lookup, cached every later one.
 func BenchmarkLookup(b *testing.B) {
 	key := newSigner(b).PublicKey()
 	for _, tt := range []struct {
@@ -30,12 +30,25 @@ func BenchmarkLookup(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
-			for b.Loop() {
-				target := db.Host("target.example.com:22")
-				target.Lines()
-				if err := target.Check(key, time.Now()); err != nil {
-					b.Fatal(err)
+			for _, first := range []bool{true, false} {
+				name := "cached"
+				if first {
+					name = "first"
 				}
+				b.Run(name, func(b *testing.B) {
+					for b.Loop() {
+						if first {
+							db.mu.Lock()
+							clear(db.hosts)
+							db.mu.Unlock()
+						}
+						target := db.Host("target.example.com:22")
+						target.Lines()
+						if err := target.Check(key, time.Now()); err != nil {
+							b.Fatal(err)
+						}
+					}
+				})
 			}
 		})
 	}
