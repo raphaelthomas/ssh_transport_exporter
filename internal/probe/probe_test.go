@@ -17,6 +17,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/raphaelthomas/ssh_transport_exporter/internal/knownhosts"
 	"github.com/raphaelthomas/ssh_transport_exporter/internal/profile"
 	"github.com/raphaelthomas/ssh_transport_exporter/internal/sshtest"
 )
@@ -930,9 +931,18 @@ type slowKnownHosts struct {
 	delay time.Duration
 }
 
-func (s slowKnownHosts) Check(addr string, key ssh.PublicKey, now time.Time) error {
+func (s slowKnownHosts) Host(addr string) knownhosts.Host {
+	return slowHost{s.KnownHosts.Host(addr), s.delay}
+}
+
+type slowHost struct {
+	knownhosts.Host
+	delay time.Duration
+}
+
+func (s slowHost) Check(key ssh.PublicKey, now time.Time) error {
 	time.Sleep(s.delay)
-	return s.KnownHosts.Check(addr, key, now)
+	return s.Host.Check(key, now)
 }
 
 func TestRunKexFailsAfterHostKeyAccepted(t *testing.T) {

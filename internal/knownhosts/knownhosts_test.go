@@ -30,7 +30,7 @@ var implementations = []struct {
 		if err != nil {
 			return nil, err
 		}
-		return func(addr string, _ net.Addr, key ssh.PublicKey) error { return db.Check(addr, key, time.Now()) }, nil
+		return func(addr string, _ net.Addr, key ssh.PublicKey) error { return db.Host(addr).Check(key, time.Now()) }, nil
 	}},
 	{"x/crypto", knownhosts.New},
 }
@@ -293,7 +293,7 @@ func TestLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got []string
-	for _, l := range db.Lines("h:22") {
+	for _, l := range db.Host("h:22").Lines() {
 		got = append(got, fmt.Sprintf("%d ca=%t revoked=%t", l.Line, l.CertAuthority, l.Revoked))
 	}
 	if want := []string{"3 ca=true revoked=false", "4 ca=false revoked=true"}; !slices.Equal(got, want) {
@@ -323,10 +323,11 @@ func TestLines(t *testing.T) {
 // A nil DB lists no line and fails every key, so verification fails.
 func TestNilDB(t *testing.T) {
 	var db *DB
-	if lines := db.Lines("h:22"); lines != nil {
+	h := db.Host("h:22")
+	if lines := h.Lines(); lines != nil {
 		t.Errorf("Lines = %v, want none", lines)
 	}
-	if err := db.Check("h:22", newSigner(t).PublicKey(), time.Now()); err == nil {
+	if err := h.Check(newSigner(t).PublicKey(), time.Now()); err == nil {
 		t.Error("Check = nil, want an error")
 	}
 }
@@ -356,7 +357,7 @@ func TestCheckAt(t *testing.T) {
 		{validBefore - 1, false},
 		{validBefore, true},
 	} {
-		if err := db.Check("h:22", cert, time.Unix(tt.now, 0)); (err != nil) != tt.wantErr {
+		if err := db.Host("h:22").Check(cert, time.Unix(tt.now, 0)); (err != nil) != tt.wantErr {
 			t.Errorf("Check at %d = %v, want error %t", tt.now, err, tt.wantErr)
 		}
 	}

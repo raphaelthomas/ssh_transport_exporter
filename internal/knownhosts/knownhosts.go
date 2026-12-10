@@ -85,18 +85,37 @@ func (db *DB) Files() []File {
 	return db.files
 }
 
-// Lines returns the lines that match addr, host:port, @revoked ones aside, in
-// file order.
-func (db *DB) Lines(addr string) []Line {
-	matching := slices.Collect(db.matching(lookupName(addr)))
+// Host is what a DB lists for one target.
+type Host interface {
+	// Lines returns the lines that match the target, @revoked ones aside, in
+	// file order.
+	Lines() []Line
+	// Check verifies key for the target at now like x/crypto's knownhosts
+	// callback, but only lines that match the target apply, @revoked ones
+	// included.
+	Check(key ssh.PublicKey, now time.Time) error
+}
+
+// host is the Host for addr, host:port: the lines of a DB that match it.
+type host struct {
+	addr  string
+	lines []*line
+}
+
+// Host returns what db lists for addr, host:port, in one pass over its lines.
+func (db *DB) Host(addr string) Host {
+	return &host{addr: addr, lines: slices.Collect(db.matching(lookupName(addr)))}
+}
+
+func (h *host) Lines() []Line {
 	revoked := make(map[string]bool)
-	for _, l := range matching {
+	for _, l := range h.lines {
 		if l.marker == markerRevoked {
 			revoked[plainKeyBlob(l.known.Key)] = true
 		}
 	}
 	var lines []Line
-	for _, l := range matching {
+	for _, l := range h.lines {
 		if l.marker != markerRevoked {
 			lines = append(lines, Line{KnownKey: l.known, CertAuthority: l.marker == markerCert, Revoked: revoked[plainKeyBlob(l.known.Key)]})
 		}
@@ -199,35 +218,32 @@ func (l *line) matches(name string) bool {
 	return matched
 }
 
-// Check verifies key for addr, host:port, at now like x/crypto's knownhosts
-// callback, but only lines that match addr apply, @revoked ones included.
 // CertChecker's IsRevoked gets no host name, so Check builds a CertChecker per
-// call, on the lines that match addr.
-func (db *DB) Check(addr string, key ssh.PublicKey, now time.Time) error {
-	host := slices.Collect(db.matching(lookupName(addr)))
+// call, on the lines that match the target.
+func (h *host) Check(key ssh.PublicKey, now time.Time) error {
 	checker := ssh.CertChecker{
 		Clock: func() time.Time { return now },
 		IsHostAuthority: func(auth ssh.PublicKey, _ string) bool {
-			return slices.ContainsFunc(host, func(l *line) bool { return l.marker == markerCert && keyEq(l.known.Key, auth) })
+			return slices.ContainsFunc(h.lines, func(l *line) bool { return l.marker == markerCert && keyEq(l.known.Key, auth) })
 		},
 		IsRevoked: func(cert *ssh.Certificate) bool {
-			return revoked(host, cert) != nil || revoked(host, cert.SignatureKey) != nil
+			return revoked(h.lines, cert) != nil || revoked(h.lines, cert.SignatureKey) != nil
 		},
 		HostKeyFallback: func(_ string, _ net.Addr, plain ssh.PublicKey) error {
-			return checkPlain(host, plain)
+			return checkPlain(h.lines, plain)
 		},
 	}
-	return checker.CheckHostKey(addr, nil, key)
+	return checker.CheckHostKey(h.addr, nil, key)
 }
 
-// checkPlain checks a plain host key like x/crypto: every line of host except
+// checkPlain checks a plain host key like x/crypto: every one of lines except
 // @revoked ones, @cert-authority included, lists an accepted key.
-func checkPlain(host []*line, key ssh.PublicKey) error {
-	if l := revoked(host, key); l != nil {
+func checkPlain(lines []*line, key ssh.PublicKey) error {
+	if l := revoked(lines, key); l != nil {
 		return &knownhosts.RevokedError{Revoked: l.known}
 	}
 	keyErr := &knownhosts.KeyError{}
-	for _, l := range host {
+	for _, l := range lines {
 		if l.marker == markerRevoked {
 			continue
 		}
@@ -239,11 +255,11 @@ func checkPlain(host []*line, key ssh.PublicKey) error {
 	return keyErr
 }
 
-// revoked returns the @revoked line of host that revokes key, or nil. Like
+// revoked returns the @revoked one of lines that revokes key, or nil. Like
 // x/crypto, a certificate stands for the key it certifies.
-func revoked(host []*line, key ssh.PublicKey) *line {
+func revoked(lines []*line, key ssh.PublicKey) *line {
 	blob := plainKeyBlob(key)
-	for _, l := range host {
+	for _, l := range lines {
 		if l.marker == markerRevoked && plainKeyBlob(l.known.Key) == blob {
 			return l
 		}

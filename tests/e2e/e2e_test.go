@@ -66,9 +66,11 @@ func lookup(t *testing.T, name string) server {
 // and rejects every key, so verification fails.
 type firstKey struct{ key *ssh.PublicKey }
 
-func (firstKey) Lines(string) []knownhosts.Line { return nil }
+func (f firstKey) Host(string) knownhosts.Host { return f }
 
-func (f firstKey) Check(_ string, key ssh.PublicKey, _ time.Time) error {
+func (firstKey) Lines() []knownhosts.Line { return nil }
+
+func (f firstKey) Check(key ssh.PublicKey, _ time.Time) error {
 	if _, cert := key.(*ssh.Certificate); cert || *f.key == nil {
 		*f.key = key
 	}

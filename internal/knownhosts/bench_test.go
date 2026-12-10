@@ -8,8 +8,9 @@ import (
 	"golang.org/x/crypto/ssh/knownhosts"
 )
 
-// BenchmarkLookup looks a host key up like a probe does, with Lines and Check,
-// in a known_hosts file of 10,000 lines for other hosts and the target's last.
+// BenchmarkLookup looks a host key up like a probe does, with Host, Lines and
+// Check, in a known_hosts file of 10,000 lines for other hosts and the
+// target's last.
 func BenchmarkLookup(b *testing.B) {
 	key := newSigner(b).PublicKey()
 	for _, tt := range []struct {
@@ -30,8 +31,9 @@ func BenchmarkLookup(b *testing.B) {
 				b.Fatal(err)
 			}
 			for b.Loop() {
-				db.Lines("target.example.com:22")
-				if err := db.Check("target.example.com:22", key, time.Now()); err != nil {
+				target := db.Host("target.example.com:22")
+				target.Lines()
+				if err := target.Check(key, time.Now()); err != nil {
 					b.Fatal(err)
 				}
 			}
