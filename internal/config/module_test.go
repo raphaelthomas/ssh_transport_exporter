@@ -140,9 +140,9 @@ modules:
 }
 
 // Modules that share a known_hosts file share one read of it, so they report
-// the same lines, and an invalid line is logged once.
+// the same lines, and the file's invalid lines are logged in one warning.
 func TestLoadKnownHostsInvalidLines(t *testing.T) {
-	path := writeKnownHosts(t, knownhosts.Line([]string{"example.com:22"}, newHostKey(t))+"\ngarbage")
+	path := writeKnownHosts(t, knownhosts.Line([]string{"example.com:22"}, newHostKey(t))+"\ngarbage\ngarbage")
 	content := fmt.Sprintf(`
 known_hosts_file: %q
 allowed_targets: ["example.com"]
@@ -158,16 +158,16 @@ modules:
 	}
 	for _, name := range []string{"a", "b"} {
 		files := modules[name].KnownHostsFiles
-		if len(files) != 1 || files[0].Name != path || files[0].Valid != 1 || len(files[0].Invalid) != 1 {
-			t.Errorf("%s: KnownHostsFiles = %+v, want %s with 1 valid and 1 invalid line", name, files, path)
+		if len(files) != 1 || files[0].Name != path || files[0].Valid != 1 || len(files[0].Invalid) != 2 {
+			t.Errorf("%s: KnownHostsFiles = %+v, want %s with 1 valid and 2 invalid lines", name, files, path)
 		}
 	}
 	if modules["a"].Options.KnownHosts != modules["b"].Options.KnownHosts {
 		t.Error("modules a and b read the shared known_hosts file separately, want one read")
 	}
-	want := fmt.Sprintf(`"msg":"skipping invalid known_hosts line","known_hosts_file":%q,"line":2,`, path)
-	if n := strings.Count(logs.String(), want); n != 1 {
-		t.Errorf("logged %d warnings with %s, want 1; logs:\n%s", n, want, logs.String())
+	want := fmt.Sprintf(`"msg":"skipping invalid known_hosts lines","known_hosts_file":%q,"count":2}`, path)
+	if n := strings.Count(logs.String(), `"level":"WARN"`); n != 1 || !strings.Contains(logs.String(), want) {
+		t.Errorf("logged %d warnings, want 1 with %s; logs:\n%s", n, want, logs.String())
 	}
 }
 

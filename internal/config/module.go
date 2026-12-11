@@ -41,8 +41,12 @@ func build(raw *rawConfig, logger *slog.Logger) (map[string]Module, error) {
 				return nil, fmt.Errorf("module %q: loading known_hosts: %w", name, err)
 			}
 			for _, f := range knownHosts.Files() {
+				if len(f.Invalid) == 0 {
+					continue
+				}
+				logger.Warn("skipping invalid known_hosts lines", "known_hosts_file", f.Name, "count", len(f.Invalid))
 				for _, l := range f.Invalid {
-					logger.Warn("skipping invalid known_hosts line", "known_hosts_file", f.Name, "line", l.Line, "error", l.Err)
+					logger.Debug("skipping invalid known_hosts line", "known_hosts_file", f.Name, "line", l.Line, "error", l.Err)
 				}
 			}
 			dbs[mod.KnownHostsFile] = knownHosts
@@ -71,7 +75,7 @@ func build(raw *rawConfig, logger *slog.Logger) (map[string]Module, error) {
 			AllowedPorts:    allowedPorts,
 			TargetPort:      mod.TargetPort,
 		}
-		logger.Info("loaded module",
+		logger.Debug("loaded module",
 			"module", name,
 			"known_hosts_file", mod.KnownHostsFile,
 			"allowed_targets", mod.AllowedTargets,

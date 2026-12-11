@@ -359,8 +359,9 @@ series.
 against `--probe.max-concurrent` when sizing it.
 
 `known_hosts_lines` counts the lines of each `known_hosts` file. Like OpenSSH,
-the exporter skips invalid lines. It also logs a warning for each, with its
-file and line number.
+the exporter skips invalid lines. It also logs a warning per file with the
+number of invalid lines, and at debug level each invalid line with its line
+number.
 
 ## Error Phases and Reasons
 
