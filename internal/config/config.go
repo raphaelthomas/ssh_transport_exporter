@@ -64,7 +64,7 @@ type rawConfigModule struct {
 	TargetPort     int      `yaml:"target_port,omitempty"`
 	behaviour      `yaml:",inline"`
 
-	StripServerIdentificationComments bool `yaml:"strip_server_identification_comments,omitempty"`
+	StripServerIdentificationComments *bool `yaml:"strip_server_identification_comments,omitempty"`
 
 	resolved profile.Profile
 }
@@ -77,10 +77,7 @@ type rawConfig struct {
 	Modules        map[string]rawConfigModule `yaml:"modules,omitempty"`
 	behaviour      `yaml:",inline"`
 
-	// StripServerIdentificationComments enables stripping for every module.
-	// Modules can enable it individually but cannot switch it back off once set
-	// here.
-	StripServerIdentificationComments bool `yaml:"strip_server_identification_comments,omitempty"`
+	StripServerIdentificationComments *bool `yaml:"strip_server_identification_comments,omitempty"`
 
 	allowAllTargets bool
 }
@@ -130,7 +127,12 @@ func loadRawConfig(path string, allowAllTargetsFlag bool) (*rawConfig, error) {
 			mod.AllowedTargets = cfg.AllowedTargets
 		}
 
-		mod.StripServerIdentificationComments = mod.StripServerIdentificationComments || cfg.StripServerIdentificationComments
+		if mod.StripServerIdentificationComments == nil {
+			mod.StripServerIdentificationComments = cfg.StripServerIdentificationComments
+		}
+		if mod.StripServerIdentificationComments == nil {
+			mod.StripServerIdentificationComments = new(false)
+		}
 
 		if mod.TargetPort == 0 {
 			mod.TargetPort = cfg.TargetPort

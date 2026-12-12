@@ -66,8 +66,8 @@ modules:
 	}
 }
 
-// The top-level default enables stripping everywhere, and a module cannot turn
-// it back off.
+// The top-level default enables stripping for modules that don't set it, and a
+// module's own value overrides it.
 func TestLoadStripServerIdentificationCommentsDefault(t *testing.T) {
 	content := fmt.Sprintf(`
 known_hosts_file: %q
@@ -75,7 +75,7 @@ allowed_targets: ["example.com"]
 strip_server_identification_comments: true
 modules:
   inherits: {}
-  cannot_opt_out:
+  opts_out:
     strip_server_identification_comments: false
 `, writeKnownHosts(t, knownhosts.Line([]string{"example.com:22"}, newHostKey(t))))
 
@@ -83,9 +83,9 @@ modules:
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	for _, name := range []string{"inherits", "cannot_opt_out"} {
-		if got := modules[name].Options.StripServerIdentificationComments; !got {
-			t.Errorf("%s: StripServerIdentificationComments = false, want true", name)
+	for name, want := range map[string]bool{"inherits": true, "opts_out": false} {
+		if got := modules[name].Options.StripServerIdentificationComments; got != want {
+			t.Errorf("%s: StripServerIdentificationComments = %t, want %t", name, got, want)
 		}
 	}
 }
