@@ -22,8 +22,8 @@ target_port: 22
 # algorithm and host key verification keys below can be set here too, for
 # every module that sets no profile of its own.
 profile: openssh
-# Strip the identification string comments for every module. Modules can enable
-# this individually, but cannot switch it back off once it is set here.
+# Strip the identification string comments for every module that doesn't set
+# it.
 strip_server_identification_comments: false
 # Named modules containing a specific probe configuration
 modules:

@@ -67,7 +67,7 @@ func build(raw *rawConfig, logger *slog.Logger) (map[string]Module, error) {
 			Options: probe.Options{
 				KnownHosts:                        knownHosts,
 				Profile:                           &p,
-				StripServerIdentificationComments: mod.StripServerIdentificationComments,
+				StripServerIdentificationComments: *mod.StripServerIdentificationComments,
 				Logger:                            logger,
 			},
 			KnownHostsFiles: knownHosts.Files(),
@@ -92,7 +92,7 @@ func build(raw *rawConfig, logger *slog.Logger) (map[string]Module, error) {
 			"host_certificate_allow_wildcard_principals", p.WildcardPrincipals,
 			"host_certificate_require_principals", p.RequirePrincipals,
 			"cert_authority_lines_match_plain_keys", p.CALinesMatchPlainKeys,
-			"strip_server_identification_comments", mod.StripServerIdentificationComments,
+			"strip_server_identification_comments", *mod.StripServerIdentificationComments,
 		)
 	}
 	return modules, nil
