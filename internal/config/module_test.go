@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"go.yaml.in/yaml/v3"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
 
@@ -342,6 +343,74 @@ modules:
 		}
 		if allowed("restricted", host) {
 			t.Errorf("restricted: %s allowed, want refused", host)
+		}
+	}
+}
+
+// Marshal writes every key of every module, and loading its output gives the
+// same modules.
+func TestMarshalRoundTrip(t *testing.T) {
+	content := fmt.Sprintf(`
+known_hosts_file: %q
+allowed_targets: ["*.example.com"]
+allowed_ports: [22, 2222]
+profile: openssh-10.4
+modules:
+  default: {}
+  legacy:
+    profile: openssh-9.2
+    ciphers: [aes128-ctr]
+    host_certificate_require_principals: true
+    target_port: 2222
+    strip_server_identification_comments: true
+`, writeKnownHosts(t, knownhosts.Line([]string{"example.com:22"}, newHostKey(t))))
+
+	modules, err := Load(writeConfig(t, content), discardLogger())
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	first, err := Marshal(modules)
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+	again, err := Load(writeConfig(t, string(first)), discardLogger())
+	if err != nil {
+		t.Fatalf("Load of Marshal output: %v\n%s", err, first)
+	}
+	second, err := Marshal(again)
+	if err != nil {
+		t.Fatalf("Marshal of reloaded modules: %v", err)
+	}
+	if !bytes.Equal(first, second) {
+		t.Errorf("round trip changed the config:\nfirst:\n%s\nsecond:\n%s", first, second)
+	}
+
+	var out struct {
+		Modules map[string]map[string]any `yaml:"modules"`
+	}
+	if err := yaml.Unmarshal(first, &out); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	keys := []string{
+		"known_hosts_file", "allowed_targets", "allowed_ports", "target_port",
+		"profile", "ciphers", "kex_algorithms", "macs", "host_key_algorithms",
+		"host_key_algorithms_order_by_known_hosts", "ca_signature_algorithms",
+		"host_certificate_allow_plain_key_fallback", "host_certificate_allow_wildcard_principals",
+		"host_certificate_require_principals", "cert_authority_lines_match_plain_keys",
+		"strip_server_identification_comments",
+	}
+	for name, wantProfile := range map[string]string{"default": "openssh-10.3", "legacy": "openssh-8.8"} {
+		mod := out.Modules[name]
+		for _, k := range keys {
+			if _, ok := mod[k]; !ok {
+				t.Errorf("%s: %s missing", name, k)
+			}
+		}
+		if len(mod) != len(keys) {
+			t.Errorf("%s: %d keys, want %d", name, len(mod), len(keys))
+		}
+		if mod["profile"] != wantProfile {
+			t.Errorf("%s: profile = %v, want %s", name, mod["profile"], wantProfile)
 		}
 	}
 }

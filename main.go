@@ -214,6 +214,7 @@ var landingPage = fmt.Sprintf(`<html>
 <p>Version <code>%s</code>, <a href="https://github.com/raphaelthomas/ssh_transport_exporter">source and documentation</a>.</p>
 <p><a href="/metrics"><code>/metrics</code></a> exposes the exporter's own metrics.</p>
 <p><code>/probe?target=&lt;host&gt;&amp;module=&lt;module&gt;</code> runs a probe and returns its result.</p>
+<p><a href="/config"><code>/config</code></a> shows the configuration the exporter probes with.</p>
 </body>
 </html>
 `, html.EscapeString(buildinfo.Version))
@@ -221,6 +222,20 @@ var landingPage = fmt.Sprintf(`<html>
 func landingPageHandler(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write([]byte(landingPage))
+}
+
+// configHandler serves the live modules as a config file.
+func configHandler(live *atomic.Pointer[map[string]config.Module], logger *slog.Logger) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		body, err := config.Marshal(*live.Load())
+		if err != nil {
+			logger.Error("marshaling config failed", "error", err)
+			http.Error(w, "marshaling config failed", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write(body)
+	}
 }
 
 func addLifecycleHandlers(mux *http.ServeMux, rl *reloader) {
@@ -364,6 +379,7 @@ func main() {
 	// {$} matches only the root, so any other unrouted path still 404s.
 	mux.HandleFunc("GET /{$}", landingPageHandler)
 	addLifecycleHandlers(mux, rl)
+	mux.HandleFunc("GET /config", configHandler(&live, logger))
 	mux.Handle("/metrics", promhttp.Handler())
 	mux.HandleFunc("GET /probe", probehttp.Handler(probehttp.Options{
 		Logger:        logger,
