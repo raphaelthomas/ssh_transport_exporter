@@ -287,12 +287,64 @@ func TestLandingPage(t *testing.T) {
 	body := rec.Body.String()
 	for _, want := range []string{
 		`href="/metrics"`,
+		`href="/config"`,
 		"github.com/raphaelthomas/ssh_transport_exporter",
 		buildinfo.Version,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("landing page missing %q:\n%s", want, body)
 		}
+	}
+}
+
+// /config follows reloads, and keeps the previous config after a failed one.
+func TestConfigEndpoint(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	writeFile(t, path, configWithModules(t, "a"))
+
+	logger := slog.New(slog.DiscardHandler)
+	initial, err := config.Load(path, logger)
+	if err != nil {
+		t.Fatalf("initial load: %v", err)
+	}
+	var live atomic.Pointer[map[string]config.Module]
+	live.Store(&initial)
+	rl := testReloader(logger, path, &live, newConfigReloadMetrics())
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /config", configHandler(&live, logger))
+	get := func() string {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/config", http.NoBody))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET /config = %d, want 200", rec.Code)
+		}
+		if ct := rec.Header().Get("Content-Type"); ct != "text/plain; charset=utf-8" {
+			t.Errorf("Content-Type = %q", ct)
+		}
+		return rec.Body.String()
+	}
+
+	if body := get(); !strings.Contains(body, "\n  a:\n") || strings.Contains(body, "\n  b:\n") {
+		t.Errorf("initial /config, want module a only:\n%s", body)
+	}
+
+	writeFile(t, path, configWithModules(t, "a", "b"))
+	if err := rl.reload(); err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	reloaded := get()
+	if !strings.Contains(reloaded, "\n  b:\n") {
+		t.Errorf("/config after reload, want module b:\n%s", reloaded)
+	}
+
+	writeFile(t, path, "modules: [this is not a map\n")
+	if err := rl.reload(); err == nil {
+		t.Fatal("reload succeeded on a broken config, want an error")
+	}
+	if body := get(); body != reloaded {
+		t.Errorf("/config after a failed reload = \n%s\nwant the previous config:\n%s", body, reloaded)
 	}
 }
 

@@ -66,6 +66,23 @@ func setBool(dst, v *bool) {
 	}
 }
 
+// behaviourOf returns p with every key set, the inverse of resolve.
+func behaviourOf(p profile.Profile) behaviour {
+	return behaviour{
+		Profile:                                p.Name,
+		Ciphers:                                p.Ciphers,
+		KeyExchanges:                           p.KeyExchanges,
+		MACs:                                   p.MACs,
+		HostKeyAlgorithms:                      p.HostKeyAlgorithms,
+		HostKeyAlgorithmsOrderByKnownHosts:     new(p.OrderByKnownHosts),
+		CASignatureAlgorithms:                  p.CASignatureAlgorithms,
+		HostCertificateAllowPlainKeyFallback:   new(p.PlainKeyFallback),
+		HostCertificateAllowWildcardPrincipals: new(p.WildcardPrincipals),
+		HostCertificateRequirePrincipals:       new(p.RequirePrincipals),
+		CertAuthorityLinesMatchPlainKeys:       new(p.CALinesMatchPlainKeys),
+	}
+}
+
 // validateProfile rejects names x/crypto/ssh does not implement.
 func validateProfile(p profile.Profile) error {
 	return errors.Join(

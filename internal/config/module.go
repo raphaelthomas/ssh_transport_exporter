@@ -1,8 +1,11 @@
 package config
 
 import (
+	"bytes"
 	"fmt"
 	"log/slog"
+
+	"go.yaml.in/yaml/v3"
 
 	"github.com/raphaelthomas/ssh_transport_exporter/internal/knownhosts"
 	"github.com/raphaelthomas/ssh_transport_exporter/internal/probe"
@@ -17,6 +20,9 @@ type Module struct {
 	AllowedTargets  []TargetMatcher
 	AllowedPorts    map[int]struct{}
 	TargetPort      int
+
+	// settings is the module as resolved from the config file, for Marshal.
+	settings rawConfigModule
 }
 
 // Load reads and validates the config file and builds ready-to-probe modules,
@@ -63,6 +69,7 @@ func build(raw *rawConfig, logger *slog.Logger) (map[string]Module, error) {
 		}
 
 		p := mod.resolved
+		mod.behaviour = behaviourOf(p)
 		modules[name] = Module{
 			Options: probe.Options{
 				KnownHosts:                        knownHosts,
@@ -74,6 +81,7 @@ func build(raw *rawConfig, logger *slog.Logger) (map[string]Module, error) {
 			AllowedTargets:  allowedTargets,
 			AllowedPorts:    allowedPorts,
 			TargetPort:      mod.TargetPort,
+			settings:        mod,
 		}
 		logger.Debug("loaded module",
 			"module", name,
@@ -96,4 +104,22 @@ func build(raw *rawConfig, logger *slog.Logger) (map[string]Module, error) {
 		)
 	}
 	return modules, nil
+}
+
+// Marshal writes modules as a config file that sets every key of every module.
+func Marshal(modules map[string]Module) ([]byte, error) {
+	cfg := rawConfig{Modules: make(map[string]rawConfigModule, len(modules))}
+	for name, m := range modules {
+		cfg.Modules[name] = m.settings
+	}
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(cfg); err != nil {
+		return nil, err
+	}
+	if err := enc.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }

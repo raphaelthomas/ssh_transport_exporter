@@ -605,8 +605,8 @@ basic_auth_users:
   prometheus: $2y$10$...  # bcrypt hash of the password
 ```
 
-Basic auth then covers every endpoint, including `/probe`, `/-/reload` and the
-health checks.
+Basic auth then covers every endpoint, including `/probe`, `/config`,
+`/-/reload` and the health checks.
 
 ### Configuration reload
 
@@ -622,6 +622,18 @@ curl -X POST localhost:10022/-/reload
 The new configuration is validated before it is swapped in. If it is rejected,
 the error is logged, `/-/reload` answers `500`, and the previous configuration
 stays active, so a bad edit cannot take the exporter down.
+
+### Effective configuration
+
+`/config` shows the configuration the exporter probes with, as a config file.
+It lists every module with every key, after top-level defaults, profiles and
+module overrides. `profile` shows the profile's full name, so `openssh` shows as
+`openssh-10.6`. After a failed reload, it shows the previous configuration,
+which is still active.
+
+```
+curl localhost:10022/config
+```
 
 ## Operations
 
@@ -671,13 +683,17 @@ which makes the exporter a probing tool for whoever can call it. As with
 `blackbox_exporter`, keep it on a trusted network.
 
 `allowed_targets` is the access control. Every module needs a list, or the
-config fails to load. `["**", "0.0.0.0/0", "::/0"]` allows any target. Host names are not resolved for this check, so `**` also
-allows any address a host name points to.
+config fails to load. `["**", "0.0.0.0/0", "::/0"]` allows any target. Host
+names are not resolved for this check, so `**` also allows any address a host
+name points to.
 
 `allowed_ports` is the second axis. It defaults to just `target_port`.
 Widening it turns the exporter into a port scanner for the allowed hosts:
 `ssh_transport_error_info` tells `connection_refused` from `timeout`, so it
 reveals whether a port is open.
+
+`/config` shows every module's `allowed_targets`, `allowed_ports` and file
+paths. Restrict it with basic auth where that matters.
 
 The exporter holds no SSH credentials and never authenticates, so a probed host
 cannot obtain anything from it. Data coming back from a target is treated as
