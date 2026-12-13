@@ -29,30 +29,85 @@ func TestHostMatcher(t *testing.T) {
 	}
 }
 
+func TestIsValidHostname(t *testing.T) {
+	tests := map[string]bool{
+		"localhost":                      true,
+		"host.example.com":               true,
+		"_acme-challenge.example.com":    true,
+		"xn--bcher-kva.example":          true,
+		"123.example.com":                true,
+		strings.Repeat("a", 63):          true,
+		strings.Repeat("a", 64):          false,
+		strings.Repeat("a.", 126) + "aa": false, // 254 characters
+		"":                               false,
+		"a..example.com":                 false,
+		".example.com":                   false,
+		"-a.example.com":                 false,
+		"a-.example.com":                 false,
+		"a%b.example.com":                false,
+		"a b":                            false,
+		"Example.com":                    false, // not lowercased
+		"192.0.2.1":                      false,
+		"2001:db8::1":                    false,
+		"fe80::1%eth0":                   false,
+		"192.0.2.1%eth0":                 false,
+	}
+	for s, want := range tests {
+		if got := isValidHostname(s); got != want {
+			t.Errorf("isValidHostname(%q) = %v, want %v", s, got, want)
+		}
+	}
+}
+
 func TestWildcardMatcher(t *testing.T) {
-	m, err := newWildcardMatcher("*.example.com")
-	if err != nil {
-		t.Fatalf("newWildcardMatcher: %v", err)
+	tests := map[string]map[string]bool{
+		"*.example.com": {
+			"a.example.com":          true,
+			"host.example.com":       true,
+			"example.com":            false, // parent does not match
+			"a.b.example.com":        false, // multi-label does not match
+			".example.com":           false, // empty label
+			"aexample.com":           false, // not a subdomain
+			"a.example.com.evil.com": false, // suffix mid-string
+			"a%b.example.com":        false, // not a host name
+		},
+		"**.example.com": {
+			"a.example.com":   true,
+			"a.b.example.com": true,
+			"example.com":     false,
+			"a..example.com":  false,
+			"other.com":       false,
+		},
+		"*": {
+			"localhost":     true,
+			"a.example.com": false,
+			"192.0.2.1":     false,
+			"fe80::1%eth0":  false,
+			"":              false,
+		},
+		"**": {
+			"localhost":       true,
+			"a.b.example.com": true,
+			"192.0.2.1":       false,
+			"2001:db8::1":     false,
+			"fe80::1%eth0":    false,
+			"192.0.2.1%eth0":  false,
+			"":                false,
+		},
 	}
-	tests := []struct {
-		host string
-		want bool
-	}{
-		{"a.example.com", true},
-		{"host.example.com", true},
-		{"example.com", false},            // apex does not match
-		{"a.b.example.com", false},        // multi-label does not match
-		{".example.com", false},           // empty label
-		{"aexample.com", false},           // not a subdomain
-		{"a.example.com.evil.com", false}, // suffix mid-string
-	}
-	for _, tt := range tests {
-		if got := m.Match(tt.host); got != tt.want {
-			t.Errorf("wildcardMatcher.Match(%q) = %v, want %v", tt.host, got, tt.want)
+	for pattern, hosts := range tests {
+		m, err := newWildcardMatcher(pattern)
+		if err != nil {
+			t.Fatalf("newWildcardMatcher(%q): %v", pattern, err)
+		}
+		for host, want := range hosts {
+			if got := m.Match(host); got != want {
+				t.Errorf("newWildcardMatcher(%q).Match(%q) = %v, want %v", pattern, host, got, want)
+			}
 		}
 	}
 
-	for _, bad := range []string{"*.", "*.*"} {
+	for _, bad := range []string{"*.", "*.*", "**.", "**a.example.com", "*.**.example.com", "**.*.example.com", "*.1.2.3"} {
 		if _, err := newWildcardMatcher(bad); err == nil {
 			t.Errorf("newWildcardMatcher(%q) = nil error, want error", bad)
 		}
@@ -132,6 +187,9 @@ func TestBuildTargetClassificationAndRejections(t *testing.T) {
 	}{
 		{"host.example.com", "config.hostMatcher"},
 		{"*.example.com", "config.wildcardMatcher"},
+		{"**.example.com", "config.wildcardMatcher"},
+		{"*", "config.wildcardMatcher"},
+		{"**", "config.wildcardMatcher"},
 		{"192.0.2.1", "config.ipMatcher"},
 		{"192.0.2.0/24", "config.cidrMatcher"},
 	}
@@ -151,9 +209,13 @@ func TestBuildTargetClassificationAndRejections(t *testing.T) {
 		contains string
 	}{
 		{"", "empty target pattern"},
-		{"*", "allow-all"},
-		{"**.example.com", "multi-label wildcards"},
+		{"a.**.example.com", "whole leftmost label"},
+		{"a.*.example.com", "whole leftmost label"},
+		{"**a.example.com", "whole leftmost label"},
+		{"**.*.example.com", "invalid wildcard pattern"},
 		{"192.0.2.1%eth0", "zone"},
+		{"192.0.2.256", "invalid hostname"},
+		{"foo bar", "invalid hostname"},
 	}
 	for _, tt := range rejected {
 		_, err := buildTarget(tt.pattern)
@@ -168,19 +230,11 @@ func TestBuildTargetClassificationAndRejections(t *testing.T) {
 }
 
 func TestResolveAllowedTargets(t *testing.T) {
-	matchers, err := resolveAllowedTargets(nil, true)
-	if err != nil {
-		t.Fatalf("resolveAllowedTargets(nil, true): %v", err)
-	}
-	if len(matchers) != 1 || !matchers[0].Match("anything.example") {
-		t.Errorf("resolveAllowedTargets(nil, true) did not produce allow-all matcher")
+	if _, err := resolveAllowedTargets(nil); err == nil {
+		t.Error("resolveAllowedTargets(nil) = nil error, want error")
 	}
 
-	if _, err = resolveAllowedTargets(nil, false); err == nil {
-		t.Error("resolveAllowedTargets(nil, false) = nil error, want error")
-	}
-
-	matchers, err = resolveAllowedTargets([]string{"host.example.com", "192.0.2.0/24"}, false)
+	matchers, err := resolveAllowedTargets([]string{"host.example.com", "192.0.2.0/24"})
 	if err != nil {
 		t.Fatalf("resolveAllowedTargets(patterns): %v", err)
 	}
@@ -189,10 +243,6 @@ func TestResolveAllowedTargets(t *testing.T) {
 	}
 	if !matchers[0].Match("host.example.com") || !matchers[1].Match("192.0.2.5") {
 		t.Error("compiled matchers do not match their patterns")
-	}
-
-	if _, err := resolveAllowedTargets([]string{"*"}, false); err == nil {
-		t.Error("resolveAllowedTargets([\"*\"]) = nil error, want error")
 	}
 }
 
@@ -206,8 +256,6 @@ func typeName(m TargetMatcher) string {
 		return "config.ipMatcher"
 	case cidrMatcher:
 		return "config.cidrMatcher"
-	case allowAllMatcher:
-		return "config.allowAllMatcher"
 	default:
 		return "unknown"
 	}

@@ -502,8 +502,6 @@ Flags:
       --probe.max-concurrent=500
                                 Maximum probes running at once; further requests get 503 rather than queueing.
                                 0 disables the limit. ($SSH_TRANSPORT_EXPORTER_PROBE_MAX_CONCURRENT)
-      --[no-]allow-all-targets  Probe any target when no allowed_targets is set; for fleets too diverse to
-                                enumerate. An explicit list always wins. ($SSH_TRANSPORT_EXPORTER_ALLOW_ALL_TARGETS)
 ```
 
 Probes are defined in a YAML configuration file, which is specified via the
@@ -672,13 +670,14 @@ exporter open a TCP connection to a target and report whether it answered,
 which makes the exporter a probing tool for whoever can call it. As with
 `blackbox_exporter`, keep it on a trusted network.
 
-`allowed_targets` is the access control and denies everything by default: a
-module with no list configured refuses every target, and `--allow-all-targets`
-only relaxes that when no list is configured anywhere. `allowed_ports` is the
-second axis and defaults to just `target_port`; widening it turns the exporter
-into a port scanner for the allowed hosts, because `ssh_transport_error_info`
-distinguishes `connection_refused` from `timeout` and so reveals whether a port
-is open.
+`allowed_targets` is the access control. Every module needs a list, or the
+config fails to load. `["**", "0.0.0.0/0", "::/0"]` allows any target. Host names are not resolved for this check, so `**` also
+allows any address a host name points to.
+
+`allowed_ports` is the second axis. It defaults to just `target_port`.
+Widening it turns the exporter into a port scanner for the allowed hosts:
+`ssh_transport_error_info` tells `connection_refused` from `timeout`, so it
+reveals whether a port is open.
 
 The exporter holds no SSH credentials and never authenticates, so a probed host
 cannot obtain anything from it. Data coming back from a target is treated as

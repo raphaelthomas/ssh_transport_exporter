@@ -21,8 +21,8 @@ type Module struct {
 
 // Load reads and validates the config file and builds ready-to-probe modules,
 // for both startup and SIGHUP reload.
-func Load(configFilePath string, allowAllTargets bool, logger *slog.Logger) (map[string]Module, error) {
-	raw, err := loadRawConfig(configFilePath, allowAllTargets)
+func Load(configFilePath string, logger *slog.Logger) (map[string]Module, error) {
+	raw, err := loadRawConfig(configFilePath)
 	if err != nil {
 		return nil, fmt.Errorf("loading config file: %w", err)
 	}
@@ -52,7 +52,7 @@ func build(raw *rawConfig, logger *slog.Logger) (map[string]Module, error) {
 			dbs[mod.KnownHostsFile] = knownHosts
 		}
 
-		allowedTargets, err := resolveAllowedTargets(mod.AllowedTargets, raw.allowAllTargets)
+		allowedTargets, err := resolveAllowedTargets(mod.AllowedTargets)
 		if err != nil {
 			return nil, fmt.Errorf("module %q: %w", name, err)
 		}

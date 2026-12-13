@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"net/netip"
 	"strings"
@@ -13,12 +14,9 @@ type TargetMatcher interface {
 	Match(host string) bool
 }
 
-func resolveAllowedTargets(patterns []string, allowAll bool) ([]TargetMatcher, error) {
+func resolveAllowedTargets(patterns []string) ([]TargetMatcher, error) {
 	if len(patterns) == 0 {
-		if allowAll {
-			return []TargetMatcher{allowAllMatcher{}}, nil
-		}
-		return nil, fmt.Errorf("no allowed_targets configured (set allowed_targets, or pass --allow-all-targets to probe any target)")
+		return nil, errors.New("no allowed_targets configured")
 	}
 
 	matchers := make([]TargetMatcher, 0, len(patterns))
@@ -36,14 +34,12 @@ func buildTarget(pattern string) (TargetMatcher, error) {
 	switch {
 	case pattern == "":
 		return nil, fmt.Errorf("empty target pattern")
-	case pattern == "*":
-		return nil, fmt.Errorf("%q (allow-all) is not configurable via allowed_targets", pattern)
-	case strings.HasPrefix(pattern, "**"):
-		return nil, fmt.Errorf("%q: multi-label wildcards (**) are not supported", pattern)
 	case strings.ContainsRune(pattern, '%'):
 		return nil, fmt.Errorf("%q: IP address with zone is not allowed", pattern)
-	case strings.HasPrefix(pattern, "*."):
+	case strings.HasPrefix(pattern, "*"):
 		return newWildcardMatcher(pattern)
+	case strings.ContainsRune(pattern, '*'):
+		return nil, fmt.Errorf("%q: a wildcard must be the whole leftmost label", pattern)
 	case strings.ContainsRune(pattern, '/'):
 		return newCIDRMatcher(pattern)
 	default:
@@ -54,41 +50,69 @@ func buildTarget(pattern string) (TargetMatcher, error) {
 	}
 }
 
-// allowAllMatcher is never built from a pattern, only from --allow-all-targets.
-type allowAllMatcher struct{}
-
-func (allowAllMatcher) Match(string) bool { return true }
-
 type hostMatcher struct{ host string }
 
 func newHostMatcher(pattern string) (TargetMatcher, error) {
 	h := normalize.Hostname(pattern)
-	if h == "" {
-		return nil, fmt.Errorf("%q: empty hostname", pattern)
+	if !isValidHostname(h) {
+		return nil, fmt.Errorf("%q: invalid hostname", pattern)
 	}
 	return hostMatcher{host: h}, nil
 }
 
 func (m hostMatcher) Match(host string) bool { return host == m.host }
 
-// wildcardMatcher matches exactly one label below parent, as TLS wildcards do; parent itself does not match.
-type wildcardMatcher struct{ parent string }
+// isValidHostname reports whether s, lowercased, is a host name: labels of 1
+// to 63 letters, digits, - or _, not starting or ending with -, at most 253
+// characters in all, and a last label that isn't all digits, so IP literals
+// never qualify.
+func isValidHostname(s string) bool {
+	labels := strings.Split(s, ".")
+	if len(s) > 253 || strings.Trim(labels[len(labels)-1], "0123456789") == "" {
+		return false
+	}
+	for _, l := range labels {
+		if l == "" || len(l) > 63 || l[0] == '-' || l[len(l)-1] == '-' {
+			return false
+		}
+		for _, c := range l {
+			if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' && c != '_' {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// wildcardMatcher matches host names below parent, the root if empty: exactly
+// one label for *, as TLS wildcards do, one or more for **. Parent itself does
+// not match.
+type wildcardMatcher struct {
+	parent string
+	multi  bool
+}
 
 func newWildcardMatcher(pattern string) (TargetMatcher, error) {
-	parent := normalize.Hostname(strings.TrimPrefix(pattern, "*."))
-	if parent == "" || strings.Contains(parent, "*") {
+	label, rest, dotted := strings.Cut(pattern, ".")
+	if label != "*" && label != "**" {
+		return nil, fmt.Errorf("%q: a wildcard must be the whole leftmost label", pattern)
+	}
+	parent := normalize.Hostname(rest)
+	if dotted && !isValidHostname(parent) {
 		return nil, fmt.Errorf("%q: invalid wildcard pattern", pattern)
 	}
-	return wildcardMatcher{parent: parent}, nil
+	return wildcardMatcher{parent: parent, multi: label == "**"}, nil
 }
 
 func (m wildcardMatcher) Match(host string) bool {
-	suffix := "." + m.parent
-	if !strings.HasSuffix(host, suffix) {
+	if !isValidHostname(host) {
 		return false
 	}
-	label := host[:len(host)-len(suffix)]
-	return label != "" && !strings.Contains(label, ".")
+	labels, ok := host, true
+	if m.parent != "" {
+		labels, ok = strings.CutSuffix(host, "."+m.parent)
+	}
+	return ok && (m.multi || !strings.Contains(labels, "."))
 }
 
 type ipMatcher struct{ addr netip.Addr }

@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -54,7 +55,7 @@ modules:
     strip_server_identification_comments: true
 `, writeKnownHosts(t, knownhosts.Line([]string{"example.com:22"}, newHostKey(t))))
 
-	modules, err := Load(writeConfig(t, content), false, discardLogger())
+	modules, err := Load(writeConfig(t, content), discardLogger())
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -79,7 +80,7 @@ modules:
     strip_server_identification_comments: false
 `, writeKnownHosts(t, knownhosts.Line([]string{"example.com:22"}, newHostKey(t))))
 
-	modules, err := Load(writeConfig(t, content), false, discardLogger())
+	modules, err := Load(writeConfig(t, content), discardLogger())
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -103,7 +104,7 @@ modules:
   default: {}
 `, writeKnownHosts(t, line))
 
-	modules, err := Load(writeConfig(t, content), false, discardLogger())
+	modules, err := Load(writeConfig(t, content), discardLogger())
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -152,7 +153,7 @@ modules:
 `, path)
 
 	var logs bytes.Buffer
-	modules, err := Load(writeConfig(t, content), false, slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	modules, err := Load(writeConfig(t, content), slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -185,7 +186,7 @@ modules:
     ca_signature_algorithms: ["ssh-ed25519", "rsa-sha2-512"]
 `, writeKnownHosts(t, line))
 
-	modules, err := Load(writeConfig(t, content), false, discardLogger())
+	modules, err := Load(writeConfig(t, content), discardLogger())
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -213,7 +214,7 @@ modules:
     host_key_algorithms_order_by_known_hosts: false
 `, writeKnownHosts(t, knownhosts.Line([]string{"example.com:22"}, newHostKey(t))))
 
-	modules, err := Load(writeConfig(t, content), false, discardLogger())
+	modules, err := Load(writeConfig(t, content), discardLogger())
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -236,7 +237,7 @@ modules:
     host_certificate_allow_plain_key_fallback: false
 `, writeKnownHosts(t, knownhosts.Line([]string{"example.com:22"}, newHostKey(t))))
 
-	modules, err := Load(writeConfig(t, content), false, discardLogger())
+	modules, err := Load(writeConfig(t, content), discardLogger())
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -259,7 +260,7 @@ modules:
     host_certificate_allow_wildcard_principals: false
 `, writeKnownHosts(t, knownhosts.Line([]string{"example.com:22"}, newHostKey(t))))
 
-	modules, err := Load(writeConfig(t, content), false, discardLogger())
+	modules, err := Load(writeConfig(t, content), discardLogger())
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -282,7 +283,7 @@ modules:
     host_certificate_require_principals: false
 `, writeKnownHosts(t, knownhosts.Line([]string{"example.com:22"}, newHostKey(t))))
 
-	modules, err := Load(writeConfig(t, content), false, discardLogger())
+	modules, err := Load(writeConfig(t, content), discardLogger())
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -305,7 +306,7 @@ modules:
     cert_authority_lines_match_plain_keys: true
 `, writeKnownHosts(t, knownhosts.Line([]string{"example.com:22"}, newHostKey(t))))
 
-	modules, err := Load(writeConfig(t, content), false, discardLogger())
+	modules, err := Load(writeConfig(t, content), discardLogger())
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -316,23 +317,32 @@ modules:
 	}
 }
 
-func TestLoadAllowAllTargets(t *testing.T) {
-	pub := newHostKey(t)
-	line := knownhosts.Line([]string{"example.com:22"}, pub)
-
+// A top-level list of "**", 0.0.0.0/0 and ::/0 opens every module without a
+// list of its own to any target.
+func TestLoadAnyTarget(t *testing.T) {
 	content := fmt.Sprintf(`
 known_hosts_file: %q
+allowed_targets: ["**", "0.0.0.0/0", "::/0"]
 modules:
-  default: {}
-`, writeKnownHosts(t, line))
+  open: {}
+  restricted:
+    allowed_targets: ["example.com"]
+`, writeKnownHosts(t, knownhosts.Line([]string{"example.com:22"}, newHostKey(t))))
 
-	modules, err := Load(writeConfig(t, content), true, discardLogger())
+	modules, err := Load(writeConfig(t, content), discardLogger())
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	mod := modules[DefaultModuleName]
-	if len(mod.AllowedTargets) != 1 || !mod.AllowedTargets[0].Match("anything.example") {
-		t.Errorf("expected allow-all matcher, got %v", mod.AllowedTargets)
+	allowed := func(module, host string) bool {
+		return slices.ContainsFunc(modules[module].AllowedTargets, func(m TargetMatcher) bool { return m.Match(host) })
+	}
+	for _, host := range []string{"localhost", "a.b.example.org", "192.0.2.1", "2001:db8::1"} {
+		if !allowed("open", host) {
+			t.Errorf("open: %s not allowed, want allowed", host)
+		}
+		if allowed("restricted", host) {
+			t.Errorf("restricted: %s allowed, want refused", host)
+		}
 	}
 }
 
@@ -344,13 +354,13 @@ allowed_targets: ["example.com"]
 modules:
   default: {}
 `, writeKnownHosts(t, "this is not a valid known_hosts entry"))
-		_, err := Load(writeConfig(t, content), false, discardLogger())
+		_, err := Load(writeConfig(t, content), discardLogger())
 		if err == nil {
 			t.Fatal("Load = nil error, want error for invalid known_hosts")
 		}
 	})
 
-	t.Run("no allowed_targets without allow-all", func(t *testing.T) {
+	t.Run("no allowed_targets", func(t *testing.T) {
 		pub := newHostKey(t)
 		line := knownhosts.Line([]string{"example.com:22"}, pub)
 		content := fmt.Sprintf(`
@@ -358,14 +368,14 @@ known_hosts_file: %q
 modules:
   default: {}
 `, writeKnownHosts(t, line))
-		_, err := Load(writeConfig(t, content), false, discardLogger())
+		_, err := Load(writeConfig(t, content), discardLogger())
 		if err == nil {
 			t.Fatal("Load = nil error, want error for missing allowed_targets")
 		}
 	})
 
 	t.Run("propagates loadRawConfig error", func(t *testing.T) {
-		_, err := Load(filepath.Join(t.TempDir(), "missing.yaml"), false, discardLogger())
+		_, err := Load(filepath.Join(t.TempDir(), "missing.yaml"), discardLogger())
 		if err == nil {
 			t.Fatal("Load = nil error, want error for missing config file")
 		}
