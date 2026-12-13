@@ -78,13 +78,11 @@ type rawConfig struct {
 	behaviour      `yaml:",inline"`
 
 	StripServerIdentificationComments *bool `yaml:"strip_server_identification_comments,omitempty"`
-
-	allowAllTargets bool
 }
 
 // loadRawConfig does no I/O beyond reading path; build reads known_hosts, so
 // configs can be validated without the files present.
-func loadRawConfig(path string, allowAllTargetsFlag bool) (*rawConfig, error) {
+func loadRawConfig(path string) (*rawConfig, error) {
 	//nolint:gosec // G304: reading the operator-supplied config path is the point.
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -103,9 +101,6 @@ func loadRawConfig(path string, allowAllTargetsFlag bool) (*rawConfig, error) {
 	if len(cfg.Modules) == 0 {
 		cfg.Modules = map[string]rawConfigModule{DefaultModuleName: {}}
 	}
-
-	// An explicit top-level allowed_targets always wins over --allow-all-targets.
-	cfg.allowAllTargets = allowAllTargetsFlag && len(cfg.AllowedTargets) == 0
 
 	top, err := cfg.resolve(profile.Default())
 	if err == nil {

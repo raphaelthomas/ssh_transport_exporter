@@ -47,7 +47,6 @@ type flags struct {
 	CheckConfig        bool
 	ProbeTimeout       time.Duration
 	MaxConcurrentProbe int
-	AllowAllTargets    bool
 }
 
 func parseFlags(args []string) *flags {
@@ -83,11 +82,6 @@ func parseFlags(args []string) *flags {
 		Default("500").
 		Envar(envPrefix + "PROBE_MAX_CONCURRENT").
 		IntVar(&f.MaxConcurrentProbe)
-
-	app.Flag("allow-all-targets", "Probe any target when no allowed_targets is set; for fleets too diverse to enumerate. An explicit list always wins.").
-		Default("false").
-		Envar(envPrefix + "ALLOW_ALL_TARGETS").
-		BoolVar(&f.AllowAllTargets)
 
 	kingpin.MustParse(app.Parse(args))
 	if err := f.validate(); err != nil {
@@ -179,11 +173,10 @@ func (c knownHostsLinesCollector) Collect(ch chan<- prometheus.Metric) {
 
 // reloader swaps in a freshly loaded config on SIGHUP and POST /-/reload.
 type reloader struct {
-	logger          *slog.Logger
-	configFile      string
-	allowAllTargets bool
-	live            *atomic.Pointer[map[string]config.Module]
-	metrics         configReloadMetrics
+	logger     *slog.Logger
+	configFile string
+	live       *atomic.Pointer[map[string]config.Module]
+	metrics    configReloadMetrics
 
 	// mu serializes reloads, so an older config never replaces a newer one.
 	mu sync.Mutex
@@ -193,7 +186,7 @@ func (rl *reloader) reload() error {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 
-	modules, err := config.Load(rl.configFile, rl.allowAllTargets, rl.logger)
+	modules, err := config.Load(rl.configFile, rl.logger)
 	rl.metrics.record(err)
 	if err != nil {
 		rl.logger.Error("config reload failed, keeping previous config", "path", rl.configFile, "error", err)
@@ -310,7 +303,7 @@ func main() {
 	reloadMetrics := newConfigReloadMetrics()
 	prometheus.MustRegister(reloadMetrics.successful, reloadMetrics.timestamp)
 
-	modules, err := config.Load(cfg.ConfigFile, cfg.AllowAllTargets, logger)
+	modules, err := config.Load(cfg.ConfigFile, logger)
 	reloadMetrics.record(err)
 	if err != nil {
 		logger.Error("failed to load config", "path", cfg.ConfigFile, "error", err)
@@ -328,11 +321,10 @@ func main() {
 	live.Store(&modules)
 	prometheus.MustRegister(knownHostsLinesCollector{live: &live})
 	rl := &reloader{
-		logger:          logger,
-		configFile:      cfg.ConfigFile,
-		allowAllTargets: cfg.AllowAllTargets,
-		live:            &live,
-		metrics:         reloadMetrics,
+		logger:     logger,
+		configFile: cfg.ConfigFile,
+		live:       &live,
+		metrics:    reloadMetrics,
 	}
 
 	logger.Info("Starting SSH Transport Exporter",

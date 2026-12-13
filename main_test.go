@@ -67,7 +67,7 @@ func TestReloadSwapsLiveModules(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
 	reloadMetrics := newConfigReloadMetrics()
 
-	initial, err := config.Load(path, false, logger)
+	initial, err := config.Load(path, logger)
 	if err != nil {
 		t.Fatalf("initial load: %v", err)
 	}
@@ -126,7 +126,7 @@ func TestReloadKeepsPreviousConfigOnError(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(&buf, nil))
 	reloadMetrics := newConfigReloadMetrics()
 
-	initial, err := config.Load(path, false, logger)
+	initial, err := config.Load(path, logger)
 	if err != nil {
 		t.Fatalf("initial load: %v", err)
 	}
@@ -161,7 +161,7 @@ func TestReloadMissingFileKeepsPreviousConfig(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
 	reloadMetrics := newConfigReloadMetrics()
 
-	initial, err := config.Load(path, false, logger)
+	initial, err := config.Load(path, logger)
 	if err != nil {
 		t.Fatalf("initial load: %v", err)
 	}
@@ -181,40 +181,12 @@ func TestReloadMissingFileKeepsPreviousConfig(t *testing.T) {
 	}
 }
 
-func TestReloadHonorsAllowAllTargets(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.yaml")
-	// No allowed_targets: only valid when allow-all is enabled.
-	writeFile(t, path, fmt.Sprintf("known_hosts_file: %q\nmodules:\n  a: {}\n", knownHostsFile(t)))
-
-	logger := slog.New(slog.DiscardHandler)
-	reloadMetrics := newConfigReloadMetrics()
-
-	var live atomic.Pointer[map[string]config.Module]
-	empty := map[string]config.Module{}
-	live.Store(&empty)
-	if err := testReloader(logger, path, &live, reloadMetrics).reload(); err == nil || len(*live.Load()) != 0 {
-		t.Error("reload succeeded without --allow-all-targets, want failure")
-	}
-
-	if err := (&reloader{logger: logger, configFile: path, allowAllTargets: true, live: &live, metrics: reloadMetrics}).reload(); err != nil {
-		t.Fatalf("reload with --allow-all-targets: %v", err)
-	}
-	modules := *live.Load()
-	mod, ok := modules["a"]
-	if !ok {
-		t.Fatalf("module %q missing; modules = %v", "a", keys(modules))
-	}
-	if len(mod.AllowedTargets) != 1 || !mod.AllowedTargets[0].Match("anything.example") {
-		t.Error("expected an allow-all matcher after reload with --allow-all-targets")
-	}
-}
-
 func TestReloadHandler(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	writeFile(t, path, configWithModules(t, "a"))
 
 	logger := slog.New(slog.DiscardHandler)
-	initial, err := config.Load(path, false, logger)
+	initial, err := config.Load(path, logger)
 	if err != nil {
 		t.Fatalf("initial load: %v", err)
 	}
@@ -464,7 +436,7 @@ func TestServeReloadsOnSIGHUPAndKeepsServing(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	writeFile(t, path, configWithModules(t, "a"))
 
-	initial, err := config.Load(path, false, slog.New(slog.DiscardHandler))
+	initial, err := config.Load(path, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatalf("initial load: %v", err)
 	}
@@ -653,7 +625,6 @@ func TestParseFlags(t *testing.T) {
 		CheckConfig:        true,
 		ProbeTimeout:       time.Second,
 		MaxConcurrentProbe: 10,
-		AllowAllTargets:    true,
 	}
 	listen := []string{"127.0.0.1:9999", "[::1]:9999"}
 	args := []string{
@@ -665,7 +636,6 @@ func TestParseFlags(t *testing.T) {
 		"--config.check",
 		"--probe.timeout=1s",
 		"--probe.max-concurrent=10",
-		"--allow-all-targets",
 	}
 	check(t, parseFlags(args), want, listen, "web.yml")
 
@@ -676,7 +646,6 @@ func TestParseFlags(t *testing.T) {
 		"CONFIG_FILE":          "other.yaml",
 		"PROBE_TIMEOUT":        "1s",
 		"PROBE_MAX_CONCURRENT": "10",
-		"ALLOW_ALL_TARGETS":    "true",
 	} {
 		t.Setenv("SSH_TRANSPORT_EXPORTER_"+name, value)
 	}

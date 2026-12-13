@@ -2,9 +2,12 @@
 known_hosts_file: /etc/ssh/ssh_known_hosts
 # Default allow-list of probe targets, inherited by modules that set none.
 # Forms: exact hostname, "*.sub.example.com" (exactly one left label),
-# IPv4/IPv6 literal, or CIDR. A nil or empty list denies all targets. Matching
-# is literal on the caller-sent target with no DNS resolution: hostname
-# patterns match only hostname targets, IP/CIDR only IP targets.
+# "**.sub.example.com" (one or more left labels), "*" (single-label hostnames),
+# "**" (any hostname), IPv4/IPv6 literal, or CIDR. Wildcards never match the
+# parent itself. A module needs a list, its own or this default, or the config
+# fails to load. Any target is ["**", "0.0.0.0/0", "::/0"]. Matching is literal on the caller-sent target
+# with no DNS resolution: hostname patterns match only hostname targets, IP/CIDR
+# only IP targets.
 allowed_targets:
   - "*.example.com"
   - bastion.example.com

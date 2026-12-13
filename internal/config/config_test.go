@@ -24,7 +24,7 @@ func discardLogger() *slog.Logger {
 
 func loadRaw(t *testing.T, content string) (*rawConfig, error) {
 	t.Helper()
-	return loadRawConfig(writeConfig(t, content), false)
+	return loadRawConfig(writeConfig(t, content))
 }
 
 func TestLoadRawConfigDefaultModuleInjected(t *testing.T) {
@@ -42,7 +42,7 @@ func TestLoadRawConfigDefaultModuleInjected(t *testing.T) {
 
 func TestLoadRawConfigFileErrors(t *testing.T) {
 	t.Run("missing file", func(t *testing.T) {
-		_, err := loadRawConfig(filepath.Join(t.TempDir(), "nope.yaml"), false)
+		_, err := loadRawConfig(filepath.Join(t.TempDir(), "nope.yaml"))
 		if err == nil || !strings.Contains(err.Error(), "reading config file") {
 			t.Errorf("err = %v, want reading config file error", err)
 		}
@@ -418,39 +418,7 @@ func TestLoadRawConfigAcceptsInsecureAlgorithms(t *testing.T) {
 // the same validation as any other config. Only parsing and validation are
 // exercised; the known_hosts paths it names are not read.
 func TestExampleConfigIsValid(t *testing.T) {
-	if _, err := loadRawConfig("../../ssh_transport_exporter.example.yaml", false); err != nil {
+	if _, err := loadRawConfig("../../ssh_transport_exporter.example.yaml"); err != nil {
 		t.Errorf("example config: %v", err)
 	}
-}
-
-func TestLoadRawConfigAllowAllGating(t *testing.T) {
-	t.Run("flag set, no default -> allow all enabled", func(t *testing.T) {
-		raw, err := loadRawConfig(writeConfig(t, "known_hosts_file: \"k\"\nmodules:\n  m: {}\n"), true)
-		if err != nil {
-			t.Fatalf("loadRawConfig: %v", err)
-		}
-		if !raw.allowAllTargets {
-			t.Error("allowAllTargets = false, want true when flag set and no default allowed_targets")
-		}
-	})
-
-	t.Run("flag set, default present -> allow all inert", func(t *testing.T) {
-		raw, err := loadRawConfig(writeConfig(t, "known_hosts_file: \"k\"\nallowed_targets: [\"a.example.com\"]\nmodules:\n  m: {}\n"), true)
-		if err != nil {
-			t.Fatalf("loadRawConfig: %v", err)
-		}
-		if raw.allowAllTargets {
-			t.Error("allowAllTargets = true, want false when a top-level default is configured")
-		}
-	})
-
-	t.Run("flag unset -> allow all disabled", func(t *testing.T) {
-		raw, err := loadRaw(t, "known_hosts_file: \"k\"\nmodules:\n  m: {}\n")
-		if err != nil {
-			t.Fatalf("loadRawConfig: %v", err)
-		}
-		if raw.allowAllTargets {
-			t.Error("allowAllTargets = true, want false when flag unset")
-		}
-	})
 }
