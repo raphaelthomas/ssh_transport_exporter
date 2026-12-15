@@ -492,7 +492,10 @@ Flags:
       --web.config.file=""      Path to configuration file that can enable TLS or authentication. See:
                                 https://github.com/prometheus/exporter-toolkit/blob/master/docs/web-configuration.md
                                 ($SSH_TRANSPORT_EXPORTER_WEB_CONFIG_FILE)
-      --log.level=info          Log level (debug, info, warn, error) ($SSH_TRANSPORT_EXPORTER_LOG_LEVEL)
+      --log.level=info          Only log messages with the given severity or above. One of: [debug, info, warn,
+                                error] ($SSH_TRANSPORT_EXPORTER_LOG_LEVEL)
+      --log.format=logfmt       Output format of log messages. One of: [logfmt, json]
+                                ($SSH_TRANSPORT_EXPORTER_LOG_FORMAT)
       --config.file="ssh_transport_exporter.yaml"
                                 Path to the exporter's YAML config file with module definitions
                                 ($SSH_TRANSPORT_EXPORTER_CONFIG_FILE)
@@ -503,6 +506,8 @@ Flags:
                                 Maximum probes running at once; further requests get 503 rather than queueing.
                                 0 disables the limit. ($SSH_TRANSPORT_EXPORTER_PROBE_MAX_CONCURRENT)
 ```
+
+The exporter logs to stderr, in logfmt or JSON.
 
 Probes are defined in a YAML configuration file, which is specified via the
 `--config.file` parameter. The default path is `ssh_transport_exporter.yaml`.

@@ -649,7 +649,7 @@ func TestCheckConfigValidatesWebConfig(t *testing.T) {
 }
 
 func TestParseFlags(t *testing.T) {
-	check := func(t *testing.T, got *flags, want flags, wantListen []string, wantWebConfig string) {
+	check := func(t *testing.T, got *flags, want flags, wantListen []string, wantWebConfig, wantLogLevel, wantLogFormat string) {
 		t.Helper()
 		if addrs := *got.Web.WebListenAddresses; !slices.Equal(addrs, wantListen) {
 			t.Errorf("listen addresses = %q, want %q", addrs, wantListen)
@@ -657,22 +657,26 @@ func TestParseFlags(t *testing.T) {
 		if path := *got.Web.WebConfigFile; path != wantWebConfig {
 			t.Errorf("web config file = %q, want %q", path, wantWebConfig)
 		}
-		got.Web = nil
+		if level := got.Log.Level.String(); level != wantLogLevel {
+			t.Errorf("log level = %q, want %q", level, wantLogLevel)
+		}
+		if format := got.Log.Format.String(); format != wantLogFormat {
+			t.Errorf("log format = %q, want %q", format, wantLogFormat)
+		}
+		got.Web, got.Log = nil, nil
 		if *got != want {
 			t.Errorf("flags = %+v, want %+v", *got, want)
 		}
 	}
 
 	want := flags{
-		LogLevel:           slog.LevelInfo,
 		ConfigFile:         "ssh_transport_exporter.yaml",
 		ProbeTimeout:       5 * time.Second,
 		MaxConcurrentProbe: 500,
 	}
-	check(t, parseFlags(nil), want, []string{":10022"}, "")
+	check(t, parseFlags(nil), want, []string{":10022"}, "", "info", "logfmt")
 
 	want = flags{
-		LogLevel:           slog.LevelDebug,
 		ConfigFile:         "other.yaml",
 		CheckConfig:        true,
 		ProbeTimeout:       time.Second,
@@ -684,17 +688,19 @@ func TestParseFlags(t *testing.T) {
 		"--web.listen-address=" + listen[1],
 		"--web.config.file=web.yml",
 		"--log.level=debug",
+		"--log.format=json",
 		"--config.file=other.yaml",
 		"--config.check",
 		"--probe.timeout=1s",
 		"--probe.max-concurrent=10",
 	}
-	check(t, parseFlags(args), want, listen, "web.yml")
+	check(t, parseFlags(args), want, listen, "web.yml", "debug", "json")
 
 	for name, value := range map[string]string{
 		"LISTEN_ADDRESS":       strings.Join(listen, "\n"),
 		"WEB_CONFIG_FILE":      "web.yml",
 		"LOG_LEVEL":            "debug",
+		"LOG_FORMAT":           "json",
 		"CONFIG_FILE":          "other.yaml",
 		"PROBE_TIMEOUT":        "1s",
 		"PROBE_MAX_CONCURRENT": "10",
@@ -702,7 +708,7 @@ func TestParseFlags(t *testing.T) {
 		t.Setenv("SSH_TRANSPORT_EXPORTER_"+name, value)
 	}
 	want.CheckConfig = false // a one-off action, so it has no env var
-	check(t, parseFlags(nil), want, listen, "web.yml")
+	check(t, parseFlags(nil), want, listen, "web.yml", "debug", "json")
 }
 
 func TestFlagsValidate(t *testing.T) {

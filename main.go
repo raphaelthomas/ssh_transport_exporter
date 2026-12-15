@@ -31,6 +31,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors/version"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"github.com/prometheus/common/promslog"
+	promslogflag "github.com/prometheus/common/promslog/flag"
 	"github.com/prometheus/exporter-toolkit/web"
 	"github.com/prometheus/exporter-toolkit/web/kingpinflag"
 
@@ -42,7 +44,7 @@ import (
 
 type flags struct {
 	Web                *web.FlagConfig
-	LogLevel           slog.Level
+	Log                *promslog.Config
 	ConfigFile         string
 	CheckConfig        bool
 	ProbeTimeout       time.Duration
@@ -56,14 +58,13 @@ func parseFlags(args []string) *flags {
 
 	const envPrefix = "SSH_TRANSPORT_EXPORTER_"
 
-	f := &flags{Web: kingpinflag.AddFlags(app, ":10022")}
+	f := &flags{Web: kingpinflag.AddFlags(app, ":10022"), Log: &promslog.Config{}}
 	app.GetFlag("web.listen-address").Envar(envPrefix + "LISTEN_ADDRESS")
 	app.GetFlag("web.config.file").Envar(envPrefix + "WEB_CONFIG_FILE")
 
-	logLevelFlag := app.Flag("log.level", "Log level (debug, info, warn, error)").
-		Default("info").
-		Envar(envPrefix+"LOG_LEVEL").
-		Enum("debug", "info", "warn", "error")
+	promslogflag.AddFlags(app, f.Log)
+	app.GetFlag(promslogflag.LevelFlagName).Envar(envPrefix + "LOG_LEVEL")
+	app.GetFlag(promslogflag.FormatFlagName).Envar(envPrefix + "LOG_FORMAT")
 
 	app.Flag("config.file", "Path to the exporter's YAML config file with module definitions").
 		Default("ssh_transport_exporter.yaml").
@@ -87,8 +88,6 @@ func parseFlags(args []string) *flags {
 	if err := f.validate(); err != nil {
 		app.Fatalf("%s", err)
 	}
-
-	_ = f.LogLevel.UnmarshalText([]byte(*logLevelFlag))
 	return f
 }
 
@@ -310,10 +309,7 @@ func serve(logger *slog.Logger, srv *http.Server, listenAndServe func() error, s
 
 func main() {
 	cfg := parseFlags(os.Args[1:])
-
-	logLevel := &slog.LevelVar{}
-	logLevel.Set(cfg.LogLevel)
-	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: logLevel}))
+	logger := promslog.New(cfg.Log)
 
 	reloadMetrics := newConfigReloadMetrics()
 	prometheus.MustRegister(reloadMetrics.successful, reloadMetrics.timestamp)
