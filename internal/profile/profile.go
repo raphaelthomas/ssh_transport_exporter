@@ -113,10 +113,10 @@ var (
 var (
 	xCryptoKeyExchanges = []string{
 		ssh.KeyExchangeMLKEM768X25519,
-		ssh.KeyExchangeCurve25519,
-		ssh.KeyExchangeECDHP256,
 		ssh.KeyExchangeECDHP384,
 		ssh.KeyExchangeECDHP521,
+		ssh.KeyExchangeCurve25519,
+		ssh.KeyExchangeECDHP256,
 		ssh.KeyExchangeDH14SHA256,
 		ssh.InsecureKeyExchangeDH14SHA1,
 	}
