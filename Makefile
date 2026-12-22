@@ -1,4 +1,4 @@
-.PHONY: build release lint golangci-lint-version vet vuln test bench e2e hooks clean
+.PHONY: build release lint golangci-lint-version vet vuln test bench fuzz e2e hooks clean
 
 build:
 	CGO_ENABLED=0 go build -buildmode=pie -o ssh_transport_exporter .
@@ -36,6 +36,15 @@ BENCHPKG ?= ./...
 
 bench:
 	go test -run '^$$' -bench . -benchmem $(BENCHFLAGS) $(BENCHPKG)
+
+# go test -fuzz takes one fuzz test at a time. A failing input lands in the
+# package's testdata/fuzz: commit it with the fix, as a regression test.
+FUZZTIME ?= 30s
+
+fuzz:
+	go test -run '^$$' -fuzz '^FuzzServerIdentification$$' -fuzztime $(FUZZTIME) ./internal/probe
+	go test -run '^$$' -fuzz '^FuzzPattern$$' -fuzztime $(FUZZTIME) ./internal/match
+	go test -run '^$$' -fuzz '^FuzzTargetMatcher$$' -fuzztime $(FUZZTIME) ./internal/config
 
 COMPOSE ?= docker compose
 E2E_COMPOSE = $(COMPOSE) -f tests/e2e/compose.yaml
