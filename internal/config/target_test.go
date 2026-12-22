@@ -1,8 +1,11 @@
 package config
 
 import (
+	"net/netip"
 	"strings"
 	"testing"
+
+	"github.com/raphaelthomas/ssh_transport_exporter/internal/normalize"
 )
 
 func TestHostMatcher(t *testing.T) {
@@ -244,6 +247,49 @@ func TestResolveAllowedTargets(t *testing.T) {
 	if !matchers[0].Match("host.example.com") || !matchers[1].Match("192.0.2.5") {
 		t.Error("compiled matchers do not match their patterns")
 	}
+}
+
+// An allowed_targets pattern admits only its kind of host: a host name or
+// wildcard never an IP address, an IP address or CIDR never a host name. A
+// wildcard never admits its parent, and * admits nothing ** does not.
+func FuzzTargetMatcher(f *testing.F) {
+	for _, pattern := range []string{"host.example.com", "*.example.com", "**.example.com", "*", "**", "192.0.2.1", "192.0.2.0/24", "2001:db8::/32", "::ffff:192.0.2.1"} {
+		for _, host := range []string{"host.example.com", "a.b.example.com", "example.com", "localhost", "192.0.2.1", "2001:db8::1", "::ffff:192.0.2.1", "1.2.3.4.example.com"} {
+			f.Add(pattern, host)
+		}
+	}
+	f.Fuzz(func(t *testing.T, pattern, host string) {
+		m, err := buildTarget(pattern)
+		if err != nil {
+			return
+		}
+		host = normalize.Hostname(host)
+		if !m.Match(host) {
+			return
+		}
+		_, err = netip.ParseAddr(host)
+		isIP := err == nil
+		switch m := m.(type) {
+		case hostMatcher:
+			if isIP || !isValidHostname(host) {
+				t.Errorf("%q admits %q, not a host name", pattern, host)
+			}
+		case wildcardMatcher:
+			if isIP || !isValidHostname(host) {
+				t.Errorf("%q admits %q, not a host name", pattern, host)
+			}
+			if host == m.parent {
+				t.Errorf("%q admits its parent %q", pattern, host)
+			}
+			if !m.multi && !(wildcardMatcher{parent: m.parent, multi: true}).Match(host) {
+				t.Errorf("%q admits %q, but its ** form does not", pattern, host)
+			}
+		case ipMatcher, cidrMatcher:
+			if !isIP {
+				t.Errorf("%q admits %q, not an IP address", pattern, host)
+			}
+		}
+	})
 }
 
 func typeName(m TargetMatcher) string {

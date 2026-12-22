@@ -1,6 +1,7 @@
 package probe
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 )
@@ -81,4 +82,58 @@ func TestParseServerIdentificationLengthLimit(t *testing.T) {
 			t.Errorf("length %d: got %t, %v, want %t, error %t", tt.length, ident.RFCConformant, err, tt.wantRFCConformant, tt.wantErr)
 		}
 	}
+}
+
+// Whatever a server sends, in whatever reads it arrives, the identification
+// string is the same, and parses only into label values of printable US-ASCII.
+func FuzzServerIdentification(f *testing.F) {
+	for _, s := range []string{
+		"SSH-2.0-OpenSSH_9.6\r\n",
+		"SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.5\r\n",
+		"Hello\r\nSSH\r\nSSH-2.0-Foo_1.0\r\n\x00\x00\x00\x0c",
+		"Not SSH-2.0-Foo\r\nSSH-1.99-Cisco-1.25\n",
+		"SSH-2.0-Te\rst\r\n",
+		"SSH-2.0-Test\x7f\r\n",
+		"SSH-2.0-" + strings.Repeat("a", 300) + "\r\n",
+	} {
+		f.Add([]byte(s), []byte{1, 3, 0, 7})
+	}
+	// cuts holds the length of each read; past its end, one read takes the rest.
+	f.Fuzz(func(t *testing.T, stream, cuts []byte) {
+		whole := &identificationWatcher{}
+		whole.scan(stream)
+
+		chunked := &identificationWatcher{}
+		rest := stream
+		for i := 0; len(rest) > 0 && chunked.received.Load() == nil; i++ {
+			n := len(rest)
+			if i < len(cuts) {
+				n = min(n, int(cuts[i]))
+			}
+			chunked.scan(rest[:n])
+			rest = rest[n:]
+		}
+
+		if (whole.received.Load() == nil) != (chunked.received.Load() == nil) || !bytes.Equal(whole.identification, chunked.identification) {
+			t.Fatalf("read whole: %q, read in pieces of %v: %q", whole.identification, cuts, chunked.identification)
+		}
+		if whole.received.Load() == nil {
+			return
+		}
+		ident, err := parseServerIdentification(whole.identification)
+		if err != nil {
+			return
+		}
+		for _, v := range []string{ident.String, ident.ProtoVersion, ident.SoftwareVersion, ident.Comments} {
+			if len(v) > maxIdentificationLen || strings.ContainsFunc(v, func(r rune) bool { return r < 0x20 || r > 0x7e }) {
+				t.Errorf("label value %q is not at most %d printable US-ASCII characters", v, maxIdentificationLen)
+			}
+		}
+		if ident.SoftwareVersion == "" || strings.Contains(ident.SoftwareVersion, " ") {
+			t.Errorf("softwareversion %q is empty or contains a space", ident.SoftwareVersion)
+		}
+		if !strings.HasPrefix(ident.String, ident.withoutComments().String) {
+			t.Errorf("%q without comments, %q, is not a prefix", ident.String, ident.withoutComments().String)
+		}
+	})
 }
