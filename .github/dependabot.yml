@@ -25,6 +25,14 @@ updates:
       e2e-images:
         patterns:
           - "*"
+    # A new major is a new server version for the e2e tests: add it as a stage.
+    ignore:
+      - dependency-name: "rockylinux/rockylinux"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "debian"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "ubuntu"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: pip
     directory: /tests/e2e/asyncssh
     schedule:

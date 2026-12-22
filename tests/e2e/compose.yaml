@@ -5,49 +5,49 @@ services:
   openssh-rocky8:
     build:
       context: openssh-rhel
-      args: { IMAGE: "rockylinux/rockylinux:8" }
+      args: { BASE: rocky8 }
     ports: ["127.0.0.1:2201:22"]
     volumes: [*ca-volume]
   openssh-rocky9:
     build:
       context: openssh-rhel
-      args: { IMAGE: "rockylinux/rockylinux:9" }
+      args: { BASE: rocky9 }
     ports: ["127.0.0.1:2202:22"]
     volumes: [*ca-volume]
   openssh-ubuntu2204:
     build:
       context: openssh-debian
-      args: { IMAGE: "ubuntu:22.04" }
+      args: { BASE: ubuntu2204 }
     ports: ["127.0.0.1:2203:22"]
     volumes: [*ca-volume]
   openssh-debian12:
     build:
       context: openssh-debian
-      args: { IMAGE: "debian:12" }
+      args: { BASE: debian12 }
     ports: ["127.0.0.1:2204:22"]
     volumes: [*ca-volume]
   openssh-ubuntu2404:
     build:
       context: openssh-debian
-      args: { IMAGE: "ubuntu:24.04" }
+      args: { BASE: ubuntu2404 }
     ports: ["127.0.0.1:2205:22"]
     volumes: [*ca-volume]
   openssh-rocky10:
     build:
       context: openssh-rhel
-      args: { IMAGE: "rockylinux/rockylinux:10" }
+      args: { BASE: rocky10 }
     ports: ["127.0.0.1:2206:22"]
     volumes: [*ca-volume]
   openssh-debian13:
     build:
       context: openssh-debian
-      args: { IMAGE: "debian:13" }
+      args: { BASE: debian13 }
     ports: ["127.0.0.1:2207:22"]
     volumes: [*ca-volume]
   openssh-ubuntu2604:
     build:
       context: openssh-debian
-      args: { IMAGE: "ubuntu:26.04" }
+      args: { BASE: ubuntu2604 }
     ports: ["127.0.0.1:2208:22"]
     volumes: [*ca-volume]
   openssh-alpine:
@@ -57,7 +57,7 @@ services:
   openssh-debian13-no-principals:
     build:
       context: openssh-debian
-      args: { IMAGE: "debian:13" }
+      args: { BASE: debian13 }
     command: ["/bin/sh", "-c", "ssh-keygen -q -s /ca/ca -h -I e2e /etc/ssh/ssh_host_*_key.pub && exec /usr/sbin/sshd -D -e"]
     ports: ["127.0.0.1:2210:22"]
     volumes: [*ca-volume]
