@@ -4,6 +4,7 @@
 [![Latest Release](https://img.shields.io/github/v/release/raphaelthomas/ssh_transport_exporter)](https://github.com/raphaelthomas/ssh_transport_exporter/releases/latest)
 [![License](https://img.shields.io/github/license/raphaelthomas/ssh_transport_exporter)](https://github.com/raphaelthomas/ssh_transport_exporter/blob/main/LICENSE)
 [![CI](https://github.com/raphaelthomas/ssh_transport_exporter/actions/workflows/ci.yml/badge.svg)](https://github.com/raphaelthomas/ssh_transport_exporter/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/raphaelthomas/ssh_transport_exporter/badge)](https://scorecard.dev/viewer/?uri=github.com/raphaelthomas/ssh_transport_exporter)
 
 Prometheus exporter `ssh_transport_exporter` is credential-less by design and
 strictly limits its probing to the SSH transport layer ([RFC
