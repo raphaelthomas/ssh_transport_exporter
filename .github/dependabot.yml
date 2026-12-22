@@ -31,8 +31,9 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "debian"
         update-types: ["version-update:semver-major"]
+      # Ubuntu's YY.MM tags: a newer minor is another release, too.
       - dependency-name: "ubuntu"
-        update-types: ["version-update:semver-major"]
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: pip
     directory: /tests/e2e/asyncssh
     schedule:
