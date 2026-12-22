@@ -302,6 +302,7 @@ func Run(ctx context.Context, target string, opts Options) (result Result) {
 		KeyExchanges:      p.KeyExchanges,
 		MACs:              p.MACs,
 		HostKeyAlgorithms: hostKeyAlgorithms,
+		// codeql[go/insecure-hostkeycallback] Never authenticates: TransportReadyCallback aborts before userauth.
 		HostKeyCallback: func(hostname string, _ net.Addr, key ssh.PublicKey) error {
 			// Like OpenSSH, one instant for every check of this host key.
 			verifiedBy, certErr, err := verifyHostKey(host, lines, p, hostname, key, time.Now())
