@@ -53,6 +53,7 @@ Run the exporter:
 
 ```
 docker run --rm -p 10022:10022 \
+  --read-only --cap-drop=ALL --security-opt no-new-privileges \
   -v ./ssh_transport_exporter.yaml:/ssh_transport_exporter.yaml:ro \
   -v /etc/ssh/ssh_known_hosts:/etc/ssh/ssh_known_hosts:ro \
   ghcr.io/raphaelthomas/ssh_transport_exporter:latest
