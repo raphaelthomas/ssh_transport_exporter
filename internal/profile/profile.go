@@ -115,6 +115,7 @@ var (
 		ssh.KeyExchangeMLKEM768X25519,
 		ssh.KeyExchangeECDHP384,
 		ssh.KeyExchangeECDHP521,
+		ssh.KeyExchangeDH16SHA512,
 		ssh.KeyExchangeCurve25519,
 		ssh.KeyExchangeECDHP256,
 		ssh.KeyExchangeDH14SHA256,

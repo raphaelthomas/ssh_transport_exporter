@@ -32,4 +32,4 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 )
 
-replace golang.org/x/crypto => github.com/raphaelthomas/crypto v0.0.0-20261220221131-41f8e443a715
+replace golang.org/x/crypto => github.com/raphaelthomas/crypto v0.0.0-20261229210448-72c1366e2037
